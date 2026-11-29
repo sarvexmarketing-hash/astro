@@ -10,9 +10,8 @@ export default function BecomeAstrologerRedirectPage() {
 
   useEffect(() => {
     // Redirect to astrologer registration portal
-    const targetUrl = process.env.NEXT_PUBLIC_ASTROLOGER_WEB_URL || "http://localhost:3002"
-    window.location.href = `${targetUrl}/register`
-  }, [])
+    router.replace("/astrologer/register");
+  }, [router])
 
   return (
     <div className="min-h-screen bg-[#FFFDF7] flex flex-col items-center justify-center p-6 text-center">
@@ -25,13 +24,13 @@ export default function BecomeAstrologerRedirectPage() {
           Redirecting to our secure astrologer registration and verification portal...
         </p>
         <div className="pt-2">
-          <a
-            href="http://localhost:3002/register"
+          <Link
+            href="/astrologer/register"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-xs shadow-xs transition-colors"
           >
             <span>Proceed to Application</span>
             <ArrowRight className="w-4 h-4" />
-          </a>
+          </Link>
         </div>
       </div>
     </div>

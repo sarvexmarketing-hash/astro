@@ -53,7 +53,7 @@ export default function Navbar() {
     { label: "Calculators", icon: "🧮", href: "/kundli" },
     { label: "Panchang", icon: "📅", href: "/muhurat" },
     { label: "Blog", icon: "📖", href: "/#blog" },
-    { label: "Become an Astrologer", icon: "✨", href: "http://localhost:3002/register" },
+    { label: "Become an Astrologer", icon: "✨", href: "/astrologer/register" },
     { label: "Astrologer Portal", icon: "🔮", href: "/astrologer/login" },
   ];
 

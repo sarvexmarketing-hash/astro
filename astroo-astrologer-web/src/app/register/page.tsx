@@ -99,8 +99,44 @@ export default function AstrologerRegisterPage() {
 
   const [copiedId, setCopiedId] = useState(false);
 
+  // Client-side image compression to prevent payload limits and mobile timeout
+  const compressImage = (file: File, maxWidth = 1200, maxHeight = 1200, quality = 0.85): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxWidth || height > maxHeight) {
+            if (width > height) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            } else {
+              width = Math.round((width * maxHeight) / height);
+              height = maxHeight;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(event.target?.result as string);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.onerror = () => resolve(event.target?.result as string);
+        img.src = event.target?.result as string;
+      };
+      reader.onerror = (error) => reject(error);
+      reader.readAsDataURL(file);
+    });
+  };
+
   // Handle Photo Upload
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -109,59 +145,90 @@ export default function AstrologerRegisterPage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage("Profile photo size must be less than 5MB");
-      return;
+    try {
+      setErrorMessage(null);
+      const compressed = await compressImage(file, 1024, 1024, 0.85);
+      setAvatarUrl(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setAvatarUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setAvatarUrl(reader.result);
-        setErrorMessage(null);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   // Handle Certificate Upload
-  const handleCertUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCertUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach((file) => {
-      if (file.size > 10 * 1024 * 1024) {
-        setErrorMessage(`Certificate "${file.name}" exceeds 10MB limit`);
-        return;
+    for (const file of Array.from(files)) {
+      if (file.size > 15 * 1024 * 1024) {
+        setErrorMessage(`Certificate "${file.name}" exceeds 15MB limit`);
+        continue;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setCertificates((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+      try {
+        if (file.type.startsWith("image/")) {
+          const compressed = await compressImage(file, 1600, 1600, 0.82);
+          setCertificates((prev) => [...prev, { name: file.name, dataUrl: compressed }]);
+        } else {
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === "string") {
+              setCertificates((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+            }
+          };
+          reader.readAsDataURL(file);
         }
-      };
-      reader.readAsDataURL(file);
-    });
+      } catch {
+        // Fallback to direct dataUrl
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string") {
+            setCertificates((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    }
   };
 
   // Handle Document Upload
-  const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach((file) => {
-      if (file.size > 10 * 1024 * 1024) {
-        setErrorMessage(`Document "${file.name}" exceeds 10MB limit`);
-        return;
+    for (const file of Array.from(files)) {
+      if (file.size > 15 * 1024 * 1024) {
+        setErrorMessage(`Document "${file.name}" exceeds 15MB limit`);
+        continue;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setDocuments((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+      try {
+        if (file.type.startsWith("image/")) {
+          const compressed = await compressImage(file, 1600, 1600, 0.82);
+          setDocuments((prev) => [...prev, { name: file.name, dataUrl: compressed }]);
+        } else {
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === "string") {
+              setDocuments((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+            }
+          };
+          reader.readAsDataURL(file);
         }
-      };
-      reader.readAsDataURL(file);
-    });
+      } catch {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string") {
+            setDocuments((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    }
   };
 
   const toggleSkill = (skill: string) => {
