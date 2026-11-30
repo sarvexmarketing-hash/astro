@@ -92,6 +92,7 @@ export default function AstrologerVerificationPage() {
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [previewDoc, setPreviewDoc] = useState<{ name: string; url: string; type: 'certificate' | 'document' } | null>(null)
 
   // Approve dialog states
   const [chatRate, setChatRate] = useState<number>(20)
@@ -652,24 +653,102 @@ export default function AstrologerVerificationPage() {
                   </div>
                 )}
 
-                {/* Certificates / Documents */}
+                {/* Certificates / Awards */}
                 {selectedApp.certificates && selectedApp.certificates.length > 0 && (
                   <div className="pt-2">
-                    <span className="text-zinc-500 block text-xs font-semibold mb-1">Certificates / Awards:</span>
-                    <div className="grid grid-cols-2 gap-2">
-                      {selectedApp.certificates.map((cert: any, idx: number) => (
-                        <a
-                          key={idx}
-                          href={cert.url || '#'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-2 p-2 bg-white border rounded-lg text-xs hover:border-amber-400"
-                        >
-                          <Award className="w-4 h-4 text-amber-600" />
-                          <span className="truncate">{cert.name || `Certificate ${idx + 1}`}</span>
-                          <ExternalLink className="w-3 h-3 ml-auto text-zinc-400" />
-                        </a>
-                      ))}
+                    <span className="text-zinc-700 block text-xs font-bold mb-1.5 flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-amber-600" />
+                      Certificates &amp; Awards ({selectedApp.certificates.length}):
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {selectedApp.certificates.map((cert: any, idx: number) => {
+                        const certUrl = typeof cert === 'string' ? cert : cert?.url || cert?.dataUrl || '#';
+                        const certName = typeof cert === 'string' 
+                          ? (cert.split('/').pop() || `Certificate ${idx + 1}`) 
+                          : (cert.name || `Certificate ${idx + 1}`);
+                        return (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between p-2.5 bg-white border rounded-lg text-xs hover:border-amber-400 shadow-sm transition-all"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              <Award className="w-4 h-4 text-amber-600 shrink-0" />
+                              <span className="truncate font-medium">{certName}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs font-semibold text-amber-800 border-amber-200 hover:bg-amber-50 gap-1"
+                                onClick={() => setPreviewDoc({ name: certName, url: certUrl, type: 'certificate' })}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Preview
+                              </Button>
+                              <a
+                                href={certUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 text-zinc-400 hover:text-zinc-800 rounded hover:bg-zinc-100"
+                                title="Open Fullscreen in New Tab"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Identity & Government Documents */}
+                {selectedApp.documents && selectedApp.documents.length > 0 && (
+                  <div className="pt-2">
+                    <span className="text-zinc-700 block text-xs font-bold mb-1.5 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-blue-600" />
+                      Identity &amp; Government Proofs (Aadhaar / PAN / ID) ({selectedApp.documents.length}):
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {selectedApp.documents.map((docItem: any, idx: number) => {
+                        const docUrl = typeof docItem === 'string' ? docItem : docItem?.url || docItem?.dataUrl || '#';
+                        const docName = typeof docItem === 'string'
+                          ? (docItem.split('/').pop() || `Identity Document ${idx + 1}`)
+                          : (docItem.name || `Identity Document ${idx + 1}`);
+                        return (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between p-2.5 bg-white border rounded-lg text-xs hover:border-blue-400 shadow-sm transition-all"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                              <span className="truncate font-medium">{docName}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs font-semibold text-blue-800 border-blue-200 hover:bg-blue-50 gap-1"
+                                onClick={() => setPreviewDoc({ name: docName, url: docUrl, type: 'document' })}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Preview
+                              </Button>
+                              <a
+                                href={docUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 text-zinc-400 hover:text-zinc-800 rounded hover:bg-zinc-100"
+                                title="Open Fullscreen in New Tab"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -932,6 +1011,69 @@ export default function AstrologerVerificationPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ========================================================================= */}
+      {/* DOCUMENT & CERTIFICATE PREVIEW MODAL                                      */}
+      {/* ========================================================================= */}
+      {previewDoc && (
+        <Dialog open={!!previewDoc} onOpenChange={() => setPreviewDoc(null)}>
+          <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-6">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base font-bold">
+                {previewDoc.type === 'certificate' ? (
+                  <Award className="h-5 w-5 text-amber-600" />
+                ) : (
+                  <FileText className="h-5 w-5 text-blue-600" />
+                )}
+                <span className="truncate">{previewDoc.name}</span>
+              </DialogTitle>
+              <DialogDescription className="truncate text-xs text-muted-foreground font-mono">
+                {previewDoc.url}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex-1 my-3 min-h-[350px] max-h-[550px] overflow-hidden rounded-xl border bg-zinc-50 flex items-center justify-center p-2 relative">
+              {previewDoc.url.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={previewDoc.url}
+                  className="w-full h-full min-h-[420px] rounded border-0"
+                  title={previewDoc.name}
+                />
+              ) : (
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.name}
+                  className="max-h-[500px] w-auto max-w-full object-contain rounded shadow-sm"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none';
+                    const parent = (e.target as HTMLElement).parentElement;
+                    if (parent && !parent.querySelector('iframe')) {
+                      const iframe = document.createElement('iframe');
+                      iframe.src = previewDoc.url;
+                      iframe.className = 'w-full h-full min-h-[420px] rounded border-0';
+                      parent.appendChild(iframe);
+                    }
+                  }}
+                />
+              )}
+            </div>
+
+            <DialogFooter className="flex items-center justify-between gap-2 pt-2 border-t">
+              <Button variant="outline" size="sm" onClick={() => setPreviewDoc(null)}>
+                Close Preview
+              </Button>
+              <Button
+                size="sm"
+                className="bg-amber-500 hover:bg-amber-600 text-black font-semibold gap-1.5"
+                onClick={() => window.open(previewDoc.url, "_blank")}
+              >
+                <ExternalLink className="h-4 w-4" />
+                Open Fullscreen
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
