@@ -638,6 +638,11 @@ function AstrologersListContent() {
                             src={astro.avatar_url}
                             alt={astro.display_name}
                             className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover border-2 border-amber-300 shadow-xs group-hover:border-[#F7C93E] transition-colors"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              target.onerror = null;
+                              target.src = '/images/astrologer_vedic_1.jpg';
+                            }}
                           />
                         ) : (
                           <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-[#FEF9C3] border border-[#FDE68A] flex items-center justify-center text-amber-800 font-bold text-2xl shadow-xs">

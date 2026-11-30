@@ -482,6 +482,11 @@ export default function HomePage() {
                         src={astro.avatar_url}
                         alt={astro.display_name}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          target.onerror = null;
+                          target.src = '/images/astrologer_vedic_1.jpg';
+                        }}
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center font-bold text-amber-800">

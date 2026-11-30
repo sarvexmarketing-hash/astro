@@ -259,6 +259,11 @@ function CallScreenContent({ astrologerId }: { astrologerId: string }) {
                   src={astrologer.avatar_url}
                   alt={astrologerName}
                   className="w-full h-full object-cover"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    target.onerror = null;
+                    target.src = '/images/astrologer_vedic_1.jpg';
+                  }}
                 />
               ) : (
                 <span>{astrologerName.slice(0, 2).toUpperCase()}</span>
