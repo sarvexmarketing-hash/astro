@@ -4,6 +4,8 @@ import React, { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { applicationsService } from "@/services/applications";
+import { setToken } from "@/lib/api-client";
+import { useAuth } from "@/context/AuthContext";
 import {
   ArrowLeft,
   Loader2,
@@ -50,6 +52,7 @@ const LANGUAGE_OPTIONS = [
 
 export default function AstrologerRegisterPage() {
   const router = useRouter();
+  const { refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const certInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
@@ -338,6 +341,18 @@ export default function AstrologerRegisterPage() {
         password: password.trim() || undefined,
       });
 
+      if (res.accessToken) {
+        setToken(res.accessToken);
+        if (typeof window !== "undefined" && res.refreshToken) {
+          localStorage.setItem("astro_refresh_token", res.refreshToken);
+        }
+        try {
+          await refreshUser();
+        } catch {
+          // ignore
+        }
+      }
+
       setSubmittedData({
         applicationId: res.applicationId,
         submittedAt: res.submittedAt || new Date().toISOString(),
@@ -375,13 +390,13 @@ export default function AstrologerRegisterPage() {
 
           <div>
             <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-[#78350F] border border-amber-300 mb-2">
-              Application Under Review
+              Verification Under Process
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">
               Application Submitted Successfully!
             </h1>
             <p className="text-sm text-zinc-600 mt-2 leading-relaxed">
-              Thank you for applying to become an AstroWave astrologer. Your application has been successfully submitted and is now under review by our verification team.
+              Your astrologer account and credentials have been created. Your profile and KYC verification documents are now <strong>under review</strong> by the AstroWave administration team.
             </p>
           </div>
 
@@ -432,7 +447,7 @@ export default function AstrologerRegisterPage() {
               <span className="text-xs text-zinc-500 font-medium">Current Status</span>
               <span className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
                 <Clock className="w-3.5 h-3.5 text-amber-700 animate-pulse" />
-                <span>Under Review</span>
+                <span>Verification Under Process</span>
               </span>
             </div>
           </div>
@@ -441,25 +456,33 @@ export default function AstrologerRegisterPage() {
           <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-left text-xs text-blue-900 leading-relaxed flex items-start gap-2.5">
             <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             <p>
-              <strong>Verification Policy:</strong> To protect seekers and maintain spiritual authenticity, all practitioner profiles must undergo document & credential checks before appearing publicly on the AstroWave Customer App. You will receive email/SMS updates on review progress.
+              <strong>Verification Policy:</strong> You can log in at any time with the credentials you provided during registration. While verification is under process, your dashboard will display verification status. Once approved by the administrator, the full practitioner portal will immediately unlock.
             </p>
           </div>
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <Link
-              href="/"
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 font-bold text-xs transition-colors"
+              href="/dashboard"
+              className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-zinc-950 font-bold text-xs shadow-md shadow-amber-200 transition-all flex items-center justify-center gap-2"
             >
-              Back to Home
+              <span>Enter Astrologer Portal</span>
+              <span className="text-[10px] bg-amber-200/90 text-amber-950 px-2 py-0.5 rounded-full font-black">Under Process</span>
             </Link>
             <Link
               href="/login"
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-zinc-950 font-bold text-xs shadow-md shadow-amber-200 transition-all"
+              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 font-bold text-xs transition-colors"
             >
-              Go to Astrologer Login
+              Astrologer Login
             </Link>
           </div>
+
+          <p className="text-[11px] text-zinc-400 text-center">
+            Need assistance with your application? Contact our team at{' '}
+            <a href="mailto:astrowave.official999@gmail.com" className="text-amber-700 font-semibold underline">
+              astrowave.official999@gmail.com
+            </a>
+          </p>
         </div>
       </div>
     );

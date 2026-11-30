@@ -114,7 +114,7 @@ export default function PortalGuard({ children }: PortalGuardProps) {
         setIsCheckingStatus(true);
         setStatusMessage(null);
         await refreshUser();
-        setStatusMessage("Verification status checked with backend.");
+        setStatusMessage("Verification status checked with backend: Your application is currently under process. Once approved by the Admin team, your portal will activate immediately.");
       } catch (err: any) {
         setStatusMessage("Could not refresh status. Please try again.");
       } finally {
@@ -170,26 +170,79 @@ export default function PortalGuard({ children }: PortalGuardProps) {
                   )}
                 </div>
                 <div>
-                  <h1 className="text-xl font-bold text-[#18181B]">
-                    {isRejected ? 'Verification Needs Attention' : 'Application Under Review'}
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#18181B] tracking-tight">
+                    {isRejected ? 'Verification Needs Attention' : 'Verification Under Process'}
                   </h1>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     {isRejected
                       ? 'Your profile could not be verified by the admin team'
-                      : 'Your application has been submitted to the Admin team for KYC verification'}
+                      : 'Your application has been received and is currently under review by our Admin team'}
                   </p>
                 </div>
               </div>
 
               <span
-                className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider self-start sm:self-center ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider self-start sm:self-center shrink-0 ${
                   isRejected
                     ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                    : 'bg-amber-100 text-amber-800 border border-amber-300'
+                    : 'bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1.5'
                 }`}
               >
-                {isRejected ? 'Verification Rejected' : 'Pending Admin KYC'}
+                {!isRejected && <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />}
+                {isRejected ? 'Verification Rejected' : 'Verification Under Process'}
               </span>
+            </div>
+
+            {/* 3-Step Verification Timeline */}
+            <div className="bg-[#FFFDF7] rounded-2xl border border-amber-200 p-4 sm:p-5 space-y-4">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-600" />
+                Verification & Activation Milestones
+              </h2>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Step 1 */}
+                <div className="p-3 rounded-xl bg-white border border-emerald-200 shadow-2xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Step 1</span>
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <p className="font-bold text-xs text-zinc-800">Application & Login Created</p>
+                  <p className="text-[11px] text-emerald-700 font-medium">✓ Credentials Active</p>
+                </div>
+
+                {/* Step 2 */}
+                <div className={`p-3 rounded-xl bg-white border shadow-2xs space-y-1 ${
+                  isRejected ? 'border-rose-300' : 'border-amber-300 ring-2 ring-amber-100'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                      isRejected ? 'text-rose-800' : 'text-amber-800'
+                    }`}>Step 2</span>
+                    {isRejected ? (
+                      <ShieldAlert className="w-4 h-4 text-rose-600" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-amber-600 animate-spin" />
+                    )}
+                  </div>
+                  <p className="font-bold text-xs text-zinc-800">KYC & Document Review</p>
+                  <p className={`text-[11px] font-bold ${
+                    isRejected ? 'text-rose-600' : 'text-amber-700'
+                  }`}>
+                    {isRejected ? 'Action Needed' : '⏳ Verification Under Process'}
+                  </p>
+                </div>
+
+                {/* Step 3 */}
+                <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1 opacity-75">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Step 3</span>
+                    <span className="text-xs">🔒</span>
+                  </div>
+                  <p className="font-bold text-xs text-zinc-600">Portal & Live Consults</p>
+                  <p className="text-[11px] text-zinc-500">Unlocks upon Admin Approval</p>
+                </div>
+              </div>
             </div>
 
             {/* Status Message / Notification */}
@@ -299,9 +352,19 @@ export default function PortalGuard({ children }: PortalGuardProps) {
                 <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/60 flex items-center gap-2.5">
                   <FileText className="w-4 h-4 text-amber-600 flex-shrink-0" />
                   <div>
+                    <span className="text-[10px] text-zinc-400 block font-medium">Application ID</span>
+                    <span className="font-mono font-bold text-zinc-800">
+                      {user?.astrologerApplication?.application_id || (user?.id ? `AW-${user.id.slice(0, 8).toUpperCase()}` : 'AW-ASTRO-PENDING')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/60 flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  <div>
                     <span className="text-[10px] text-zinc-400 block font-medium">Verification Status</span>
                     <span className="font-bold text-amber-700">
-                      {isRejected ? 'Rejected' : 'Under Review (Admin KYC)'}
+                      {isRejected ? 'Rejected' : 'Verification Under Process'}
                     </span>
                   </div>
                 </div>
@@ -336,8 +399,8 @@ export default function PortalGuard({ children }: PortalGuardProps) {
 
             <p className="text-[11px] text-zinc-400 text-center">
               Need assistance with your verification? Contact our support desk at{' '}
-              <a href="mailto:support@astrowave.com" className="text-amber-700 font-semibold underline">
-                support@astrowave.com
+              <a href="mailto:astrowave.official999@gmail.com" className="text-amber-700 font-semibold underline">
+                astrowave.official999@gmail.com
               </a>
             </p>
           </div>

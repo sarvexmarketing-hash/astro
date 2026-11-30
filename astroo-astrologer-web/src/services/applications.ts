@@ -23,7 +23,7 @@ export interface AstrologerApplicationPayload {
 }
 
 export interface AstrologerApplicationResponse {
-  id: string;
+  id?: string;
   applicationId: string;
   status: 'SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
   submittedAt: string;
@@ -31,6 +31,9 @@ export interface AstrologerApplicationResponse {
   displayName: string;
   email: string;
   phone: string;
+  accessToken?: string;
+  refreshToken?: string;
+  user?: any;
 }
 
 export const applicationsService = {

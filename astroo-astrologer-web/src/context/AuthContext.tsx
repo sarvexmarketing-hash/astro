@@ -76,12 +76,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     rawStatus === 'verified' ||
     Boolean(user?.is_verified) ||
     Boolean(user?.isVerified) ||
-    Boolean(user?.astrologerProfile?.is_verified);
+    Boolean(user?.astrologerProfile?.is_verified) ||
+    user?.astrologerApplication?.status === 'APPROVED';
 
   const verificationStatus: 'pending' | 'approved' | 'rejected' | 'resubmit' =
     isApproved
       ? 'approved'
-      : rawStatus === 'rejected'
+      : rawStatus === 'rejected' || user?.astrologerApplication?.status === 'REJECTED'
       ? 'rejected'
       : rawStatus === 'resubmit'
       ? 'resubmit'

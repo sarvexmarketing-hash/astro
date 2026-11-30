@@ -10,7 +10,18 @@ export interface User {
   isVerified?: boolean;
   is_verified?: boolean;
   verification_status?: 'pending' | 'approved' | 'rejected' | 'resubmit';
+  verificationStatus?: 'pending' | 'approved' | 'rejected' | 'resubmit';
   astrologerProfile?: AstrologerProfile | null;
+  astrologerApplication?: {
+    id: string;
+    application_id: string;
+    status: 'SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+    rejection_reason?: string | null;
+    submitted_at?: string;
+    reviewed_at?: string;
+    approved_at?: string;
+    rejected_at?: string;
+  } | null;
   created_at?: string;
 }
 
