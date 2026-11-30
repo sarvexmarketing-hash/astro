@@ -641,14 +641,19 @@ function AstrologersListContent() {
                             onError={(e) => {
                               const target = e.currentTarget;
                               target.onerror = null;
-                              target.src = '/images/astrologer_vedic_1.jpg';
+                              target.style.display = 'none';
+                              const fallback = target.parentElement?.querySelector('.astro-list-fallback');
+                              if (fallback) (fallback as HTMLElement).style.display = 'flex';
                             }}
                           />
-                        ) : (
-                          <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-[#FEF9C3] border border-[#FDE68A] flex items-center justify-center text-amber-800 font-bold text-2xl shadow-xs">
-                            {astro.display_name.charAt(0)}
-                          </div>
-                        )}
+                        ) : null}
+                        <div
+                          className={`h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 border border-[#FDE68A] items-center justify-center text-amber-900 font-bold text-2xl shadow-xs astro-list-fallback ${
+                            astro.avatar_url ? 'hidden' : 'flex'
+                          }`}
+                        >
+                          {(astro.display_name || 'A').trim().charAt(0).toUpperCase()}
+                        </div>
                       </Link>
 
                       {/* Online/Offline / In Call / In Chat status indicator */}

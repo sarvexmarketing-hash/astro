@@ -76,14 +76,19 @@ export default function AstrologerCard({ astrologer, onInsufficientBalance }: As
                   onError={(e) => {
                     const target = e.currentTarget;
                     target.onerror = null;
-                    target.src = '/images/astrologer_vedic_1.jpg';
+                    target.style.display = 'none';
+                    const fallback = target.parentElement?.querySelector('.astro-card-fallback');
+                    if (fallback) (fallback as HTMLElement).style.display = 'flex';
                   }}
                 />
-              ) : (
-                <div className="h-20 w-20 rounded-2xl bg-[#FEF9C3] border border-[#FDE68A] flex items-center justify-center text-amber-800 font-bold text-2xl shadow-xs">
-                  {astrologer.display_name.charAt(0)}
-                </div>
-              )}
+              ) : null}
+              <div
+                className={`h-20 w-20 rounded-2xl bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 border border-[#FDE68A] items-center justify-center text-amber-900 font-bold text-2xl shadow-xs astro-card-fallback ${
+                  astrologer.avatar_url ? 'hidden' : 'flex'
+                }`}
+              >
+                {(astrologer.display_name || 'A').trim().charAt(0).toUpperCase()}
+              </div>
             </Link>
 
             {/* Status Dot / In Call / In Chat Badge */}

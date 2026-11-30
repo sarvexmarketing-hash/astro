@@ -476,7 +476,7 @@ export default function HomePage() {
                 className="p-4 bg-white rounded-2xl border border-[#FDE68A] shadow-2xs flex items-center justify-between gap-3 hover:border-[#F7C93E] hover:shadow-sm transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative w-14 h-14 rounded-full overflow-hidden bg-amber-100 flex-shrink-0 border border-amber-300">
+                  <div className="relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-amber-100 to-amber-200 flex-shrink-0 border border-amber-300">
                     {astro.avatar_url ? (
                       <img
                         src={astro.avatar_url}
@@ -485,14 +485,19 @@ export default function HomePage() {
                         onError={(e) => {
                           const target = e.currentTarget;
                           target.onerror = null;
-                          target.src = '/images/astrologer_vedic_1.jpg';
+                          target.style.display = 'none';
+                          const fallback = target.parentElement?.querySelector('.astro-home-fallback');
+                          if (fallback) (fallback as HTMLElement).style.display = 'flex';
                         }}
                       />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-bold text-amber-800">
-                        {astro.display_name[0]}
-                      </div>
-                    )}
+                    ) : null}
+                    <div
+                      className={`w-full h-full items-center justify-center font-bold text-base text-amber-900 bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 astro-home-fallback ${
+                        astro.avatar_url ? 'hidden' : 'flex'
+                      }`}
+                    >
+                      {(astro.display_name || 'A').trim().charAt(0).toUpperCase()}
+                    </div>
                     {astro.is_online && (
                       <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full" />
                     )}

@@ -134,12 +134,19 @@ export default function AstrologerProfilePage({
                 onError={(e) => {
                   const target = e.currentTarget;
                   target.onerror = null;
-                  target.src = '/images/astrologer_vedic_1.jpg';
+                  target.style.display = 'none';
+                  const fallback = target.parentElement?.querySelector('.astro-detail-fallback');
+                  if (fallback) (fallback as HTMLElement).style.display = 'flex';
                 }}
               />
-            ) : (
-              <span>{astrologerName.slice(0, 2).toUpperCase()}</span>
-            )}
+            ) : null}
+            <span
+              className={`w-full h-full items-center justify-center font-bold text-4xl text-[#B45309] astro-detail-fallback ${
+                astrologer?.avatar_url ? 'hidden' : 'flex'
+              }`}
+            >
+              {astrologerName.slice(0, 2).toUpperCase()}
+            </span>
           </div>
 
           <div>

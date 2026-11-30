@@ -441,11 +441,27 @@ export default function PalmReadingPage() {
                 >
                   <div className="flex items-start gap-3">
                     <div className="relative">
-                      <img
-                        src={astro.avatar_url || "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80"}
-                        alt={astro.display_name}
-                        className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-200"
-                      />
+                      {astro.avatar_url ? (
+                        <img
+                          src={astro.avatar_url}
+                          alt={astro.display_name}
+                          className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-200"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            target.onerror = null;
+                            target.style.display = 'none';
+                            const fallback = target.parentElement?.querySelector('.astro-palm-fallback');
+                            if (fallback) (fallback as HTMLElement).style.display = 'flex';
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        className={`w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 border-2 border-amber-200 items-center justify-center font-bold text-lg text-amber-900 astro-palm-fallback ${
+                          astro.avatar_url ? 'hidden' : 'flex'
+                        }`}
+                      >
+                        {(astro.display_name || 'A').trim().charAt(0).toUpperCase()}
+                      </div>
                       {astro.is_verified && (
                         <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white p-0.5 rounded-full text-[10px]">
                           <ShieldCheck className="w-3.5 h-3.5" />
