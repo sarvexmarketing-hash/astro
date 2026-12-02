@@ -77,6 +77,10 @@ export interface AstrologerWithDetails {
   bankIfsc?: string | null
   bankHolder?: string | null
   upiId?: string | null
+  agreementAccepted?: boolean
+  agreementDate?: string | null
+  agreementPlace?: string | null
+  agreementSignature?: string | null
   experience_years: number
   languages: string[]
   specializations: string[]
@@ -478,6 +482,10 @@ export default function AstrologersPage() {
             bankIfsc: p.ifsc_code || null,
             bankHolder: p.account_holder_name || p.display_name,
             upiId: p.upi_id || null,
+            agreementAccepted: Boolean(p.agreement_accepted),
+            agreementDate: p.agreement_date || null,
+            agreementPlace: p.agreement_place || null,
+            agreementSignature: p.agreement_signature || null,
             bio: p.bio || '',
             aboutText: p.bio || '',
             documents: realDocs,
@@ -1242,6 +1250,33 @@ export default function AstrologersPage() {
                   )}
                 </div>
               </div>
+
+              {/* Partner Agreement Status */}
+              {selectedAstrologer.agreementAccepted && (
+                <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-lg text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-emerald-950 flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+                      Signed Partner Agreement
+                    </h4>
+                    <Badge className="bg-emerald-600 text-white text-[10px]">Accepted</Badge>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-emerald-950">
+                    <div>
+                      <span className="text-emerald-700">Date: </span>
+                      <span className="font-mono font-medium">{selectedAstrologer.agreementDate || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-emerald-700">Place: </span>
+                      <span className="font-medium">{selectedAstrologer.agreementPlace || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-emerald-700">Signature: </span>
+                      <span className="font-serif italic font-bold">{selectedAstrologer.agreementSignature || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Admin Price Points & Muhurtham Authorization */}
               <div className="p-4 bg-amber-50/70 border-2 border-amber-300 rounded-xl space-y-3.5 shadow-xs">

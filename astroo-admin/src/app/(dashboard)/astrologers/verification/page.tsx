@@ -83,6 +83,11 @@ export interface ApplicationItem {
   account_number?: string | null
   ifsc_code?: string | null
   upi_id?: string | null
+  agreement_accepted?: boolean
+  agreement_date?: string | null
+  agreement_place?: string | null
+  agreement_signature?: string | null
+  agreement_signed_at?: string | null
   status: 'SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED'
   rejection_reason?: string | null
   submitted_at: string
@@ -907,6 +912,34 @@ export default function AstrologerVerificationPage() {
                       <span className="font-mono font-semibold text-zinc-900">{selectedApp.upi_id}</span>
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Section 6: Signed Partner Agreement */}
+              <div className="p-4 rounded-xl border bg-emerald-50/40 border-emerald-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-xs text-emerald-950 uppercase tracking-wider">
+                    6. AstroWave Partner Agreement Acceptance
+                  </h3>
+                  {selectedApp.agreement_accepted ? (
+                    <Badge className="bg-emerald-600 text-white text-[10px]">Signed &amp; Accepted</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-zinc-500 text-[10px]">Pending Signature</Badge>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="p-2.5 bg-white rounded-lg border border-emerald-100">
+                    <span className="text-zinc-500 block">Agreement Date:</span>
+                    <span className="font-mono font-semibold text-zinc-900">{selectedApp.agreement_date || "—"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-emerald-100">
+                    <span className="text-zinc-500 block">Place:</span>
+                    <span className="font-semibold text-zinc-900">{selectedApp.agreement_place || "—"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-emerald-100">
+                    <span className="text-zinc-500 block">Astrologer Signature:</span>
+                    <span className="font-serif italic font-bold text-amber-900">{selectedApp.agreement_signature || "—"}</span>
+                  </div>
                 </div>
               </div>
 

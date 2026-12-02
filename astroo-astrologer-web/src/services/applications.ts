@@ -27,6 +27,10 @@ export interface AstrologerApplicationPayload {
   accountNumber: string;
   ifscCode: string;
   upiId?: string;
+  agreementAccepted: boolean;
+  agreementDate: string;
+  agreementPlace: string;
+  agreementSignature: string;
   isConfirmed: boolean;
   password?: string;
 }

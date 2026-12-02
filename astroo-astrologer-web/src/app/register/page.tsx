@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { applicationsService } from "@/services/applications";
 import { setToken } from "@/lib/api-client";
 import { useAuth } from "@/context/AuthContext";
+import { ASTROWAVE_AGREEMENT_CLAUSES, ASTROWAVE_AGREEMENT_HEADER } from "@/lib/partner-agreement";
 import {
   ArrowLeft,
   Loader2,
@@ -96,7 +97,16 @@ export default function AstrologerRegisterPage() {
   const [ifscCode, setIfscCode] = useState("");
   const [upiId, setUpiId] = useState("");
 
-  // Declaration
+  // Partner Agreement & Declaration
+  const [agreementDate] = useState(() => {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = now.getFullYear();
+    return `${dd} / ${mm} / ${yyyy}`;
+  });
+  const [agreementPlace, setAgreementPlace] = useState("");
+  const [agreementSignature, setAgreementSignature] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(false);
 
   // UI Flow State
@@ -366,8 +376,20 @@ export default function AstrologerRegisterPage() {
       return;
     }
 
+    if (!agreementPlace.trim()) {
+      setErrorMessage("Please enter your Place in the Astrologer Partner Agreement declaration");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (!agreementSignature.trim()) {
+      setErrorMessage("Please enter your Astrologer Signature to sign the Partner Agreement");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     if (!isConfirmed) {
-      setErrorMessage("You must accept the confirmation declaration before submitting");
+      setErrorMessage("You must read and accept the AstroWave Astrologer Partner Agreement before submitting");
       return;
     }
 
@@ -403,6 +425,10 @@ export default function AstrologerRegisterPage() {
         accountNumber: cleanAccNum,
         ifscCode: cleanIfsc,
         upiId: upiId.trim() || undefined,
+        agreementAccepted: true,
+        agreementDate,
+        agreementPlace: agreementPlace.trim(),
+        agreementSignature: agreementSignature.trim(),
         isConfirmed: true,
         password: password.trim() || undefined,
       });
@@ -1290,9 +1316,150 @@ export default function AstrologerRegisterPage() {
                 />
               </div>
             </div>
+          </div>
 
-            {/* Declaration Checkbox */}
-            <div className="pt-4 border-t border-[#FDE68A]">
+          {/* ===================================================================== */}
+          {/* 7. ASTROWAVE ASTROLOGER PARTNER AGREEMENT (MANDATORY)                 */}
+          {/* ===================================================================== */}
+          <div className="bg-white rounded-3xl border-2 border-amber-300 p-6 sm:p-8 shadow-sm space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-[#FDE68A]">
+              <div className="w-9 h-9 rounded-2xl bg-amber-500 flex items-center justify-center text-white font-bold text-sm">
+                7
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900">
+                  {ASTROWAVE_AGREEMENT_HEADER.title} <span className="text-red-500">*</span>
+                </h2>
+                <p className="text-xs text-amber-800 font-medium">
+                  {ASTROWAVE_AGREEMENT_HEADER.subtitle}
+                </p>
+              </div>
+            </div>
+
+            {/* Agreement Document Box */}
+            <div className="rounded-2xl border border-amber-200 bg-[#FFFDF7] p-4 sm:p-6 space-y-5">
+              <div className="text-xs text-zinc-800 leading-relaxed border-b border-amber-200 pb-3">
+                <span className="font-bold text-amber-950">Agreement Date: {agreementDate}</span>{" "}
+                <span>{ASTROWAVE_AGREEMENT_HEADER.introPrefix}</span>
+              </div>
+
+              {/* 11 Agreement Clauses */}
+              <div className="max-h-80 overflow-y-auto pr-2 space-y-3 text-xs text-zinc-800 leading-relaxed">
+                {ASTROWAVE_AGREEMENT_CLAUSES.map((clause) => (
+                  <div key={clause.number} className="p-3 rounded-xl bg-white border border-amber-100 shadow-2xs">
+                    <span className="font-bold text-amber-950">
+                      {clause.number}. {clause.title} –{" "}
+                    </span>
+                    <span className="text-zinc-700">{clause.body}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* ASTROLOGER DETAILS Block (Live Populated) */}
+              <div className="pt-3 border-t border-amber-200 space-y-2.5">
+                <h3 className="text-xs font-extrabold tracking-wide text-amber-950 uppercase">
+                  ASTROLOGER DETAILS
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-white p-3.5 rounded-xl border border-amber-200">
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">Full Name:</span>
+                    <span className="font-bold text-zinc-900">{fullName.trim() || "________________"}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">App Display Name:</span>
+                    <span className="font-bold text-zinc-900">{displayName.trim() || "________________"}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">Mobile Number:</span>
+                    <span className="font-semibold text-zinc-900">{phone.trim() || "________________"}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">Email ID:</span>
+                    <span className="font-semibold text-zinc-900">{email.trim() || "________________"}</span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-zinc-500 block text-[11px]">Skills / Expertise &amp; Languages:</span>
+                    <span className="font-semibold text-zinc-900">
+                      {selectedSkills.join(", ") || "—"} | {selectedLanguages.join(", ") || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">Agreed Payment:</span>
+                    <span className="font-semibold text-amber-900">{ASTROWAVE_AGREEMENT_HEADER.agreedPaymentNote}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block text-[11px]">Payment Cycle:</span>
+                    <span className="font-semibold text-amber-900">{ASTROWAVE_AGREEMENT_HEADER.paymentCycleNote}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* DECLARATION & ACCEPTANCE + Signatures */}
+              <div className="pt-3 border-t border-amber-200 space-y-4">
+                <div>
+                  <h3 className="text-xs font-extrabold tracking-wide text-amber-950 uppercase mb-1">
+                    DECLARATION &amp; ACCEPTANCE
+                  </h3>
+                  <p className="text-xs text-zinc-800 leading-relaxed bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+                    {ASTROWAVE_AGREEMENT_HEADER.declarationText}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-zinc-700 mb-1">Astrologer Name</label>
+                    <div className="h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center font-semibold text-zinc-900">
+                      {fullName.trim() || displayName.trim() || "Auto-filled from Full Name"}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 mb-1">Date</label>
+                    <div className="h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center font-mono font-semibold text-zinc-900">
+                      {agreementDate}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-900 mb-1">
+                      Place <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={agreementPlace}
+                      onChange={(e) => setAgreementPlace(e.target.value)}
+                      placeholder="e.g. Hyderabad, Vijayawada"
+                      className="w-full h-10 px-3 rounded-xl border border-zinc-300 bg-white text-xs text-zinc-900 focus:outline-none focus:border-amber-500"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-900 mb-1">
+                      Astrologer Signature (Type Full Legal Name) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={agreementSignature}
+                      onChange={(e) => setAgreementSignature(e.target.value)}
+                      placeholder="Type your full name to sign digitally"
+                      className="w-full h-10 px-3 rounded-xl border border-amber-400 bg-white text-sm font-serif italic font-semibold text-amber-950 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-dashed border-amber-300 text-xs">
+                  <div>
+                    <span className="text-[11px] font-bold text-zinc-500 uppercase block">For ASTROWAVE</span>
+                    <span className="font-serif italic font-bold text-amber-900 text-sm">AstroWave Authorized Signatory</span>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
+                    Official Digital Agreement
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Mandatory Acceptance Checkbox */}
+            <div className="pt-2">
               <label className="flex items-start gap-3 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1301,15 +1468,15 @@ export default function AstrologerRegisterPage() {
                   className="w-4 h-4 rounded mt-0.5 text-amber-600 focus:ring-amber-500 border-zinc-300"
                   required
                 />
-                <span className="text-xs text-zinc-700 leading-snug">
-                  <strong>I confirm that all KYC, Aadhaar, PAN, bank account, and professional details provided by me are accurate and complete.</strong> I agree to undergo practitioner credential verification and abide by AstroWave's ethical consultation standards.
+                <span className="text-xs text-zinc-800 leading-snug">
+                  <strong>I accept the AstroWave Astrologer Partner Agreement &amp; confirm that all details, Aadhaar, PAN, documents, and bank details submitted are accurate.</strong>
                 </span>
               </label>
             </div>
           </div>
 
           {/* ===================================================================== */}
-          {/* 7. SUBMIT APPLICATION CTA                                             */}
+          {/* 8. SUBMIT APPLICATION CTA                                             */}
           {/* ===================================================================== */}
           <div className="pt-2">
             <button
