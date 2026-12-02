@@ -70,6 +70,9 @@ export interface AstrologerWithDetails {
   bio?: string | null
   aboutText: string
   education?: string | null
+  aadhaarNumber?: string | null
+  panNumber?: string | null
+  bankName?: string | null
   bankAccount?: string | null
   bankIfsc?: string | null
   bankHolder?: string | null
@@ -409,6 +412,35 @@ export default function AstrologersPage() {
           const normStatus: 'verified' | 'pending' | 'rejected' | 'suspended' =
             isApproved ? 'verified' : isRejected ? 'rejected' : isSuspended ? 'suspended' : 'pending'
 
+          // Build real uploaded KYC documents & certificates with authentic document names
+          const realDocs: DocumentItem[] = []
+          const rawAppDocs = Array.isArray(p.application_documents) ? p.application_documents : []
+          const rawAppDocNames = Array.isArray(p.application_document_names) ? p.application_document_names : []
+          rawAppDocs.forEach((docUrl: string, idx: number) => {
+            if (!docUrl) return
+            const label = rawAppDocNames[idx] || docUrl.split('/').pop() || `KYC Document ${idx + 1}`
+            realDocs.push({
+              id: `app-doc-${idx}`,
+              type: label,
+              filename: docUrl.split('/').pop() || label,
+              fileUrl: docUrl,
+              status: isApproved ? 'verified' : 'pending',
+            })
+          })
+          const rawAppCerts = Array.isArray(p.application_certificates) ? p.application_certificates : []
+          const rawAppCertNames = Array.isArray(p.application_certificate_names) ? p.application_certificate_names : []
+          rawAppCerts.forEach((certUrl: string, idx: number) => {
+            if (!certUrl) return
+            const label = rawAppCertNames[idx] || certUrl.split('/').pop() || `Certificate ${idx + 1}`
+            realDocs.push({
+              id: `app-cert-${idx}`,
+              type: label,
+              filename: certUrl.split('/').pop() || label,
+              fileUrl: certUrl,
+              status: isApproved ? 'verified' : 'pending',
+            })
+          })
+
           return {
             id: p.id,
             display_name: p.display_name || 'Astrologer',
@@ -439,28 +471,16 @@ export default function AstrologersPage() {
             profile_image_url: p.avatar_url || '',
             created_at: p.created_at || new Date().toISOString(),
             education: 'Acharya in Vedic Astrology',
-            bankAccount: 'XXXX-XXXX-1234',
-            bankIfsc: 'HDFC0001234',
-            bankHolder: p.display_name,
-            upiId: `${(p.display_name || 'astro').toLowerCase().replace(/\s+/g, '')}@upi`,
+            aadhaarNumber: p.aadhaar_number || null,
+            panNumber: p.pan_number || null,
+            bankName: p.bank_name || null,
+            bankAccount: p.account_number || null,
+            bankIfsc: p.ifsc_code || null,
+            bankHolder: p.account_holder_name || p.display_name,
+            upiId: p.upi_id || null,
             bio: p.bio || '',
             aboutText: p.bio || '',
-            documents: [
-              {
-                id: 'doc-1',
-                type: 'Aadhaar / ID Proof',
-                filename: 'aadhaar_proof.pdf',
-                fileUrl: 'https://images.unsplash.com/photo-1618042164219-62c820f10723?w=800',
-                status: isApproved ? 'verified' : 'pending',
-              },
-              {
-                id: 'doc-2',
-                type: 'Astrology Degree / Certification',
-                filename: 'certificate.pdf',
-                fileUrl: 'https://images.unsplash.com/photo-1607344645866-009c320c5ab8?w=800',
-                status: isApproved ? 'verified' : 'pending',
-              }
-            ]
+            documents: realDocs,
           }
         }))
         setAstrologers(enrichedList)
@@ -1183,35 +1203,45 @@ export default function AstrologersPage() {
                 </div>
               </div>
 
-              {/* Bank & Payout Information */}
-              {(selectedAstrologer.bankAccount || selectedAstrologer.upiId) && (
-                <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg text-xs space-y-1.5">
-                  <h4 className="font-bold text-amber-900 flex items-center gap-1.5">
-                    <Building className="h-3.5 w-3.5" />
-                    Bank Settlement & Payout Details
-                  </h4>
-                  <div className="grid grid-cols-2 gap-2 text-amber-950">
-                    <div>
-                      <span className="text-amber-800">Account: </span>
-                      <span className="font-mono font-medium">{selectedAstrologer.bankAccount || "N/A"}</span>
-                    </div>
-                    <div>
-                      <span className="text-amber-800">IFSC: </span>
-                      <span className="font-mono font-medium">{selectedAstrologer.bankIfsc || "N/A"}</span>
-                    </div>
-                    <div>
-                      <span className="text-amber-800">Holder: </span>
-                      <span className="font-medium">{selectedAstrologer.bankHolder || selectedAstrologer.display_name}</span>
-                    </div>
-                    {selectedAstrologer.upiId && (
-                      <div>
-                        <span className="text-amber-800">UPI: </span>
-                        <span className="font-mono font-medium">{selectedAstrologer.upiId}</span>
-                      </div>
-                    )}
+              {/* Identity & Bank Settlement Information */}
+              <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg text-xs space-y-2">
+                <h4 className="font-bold text-amber-900 flex items-center gap-1.5">
+                  <Building className="h-3.5 w-3.5" />
+                  KYC Identity (Aadhaar / PAN) &amp; Bank Settlement Details
+                </h4>
+                <div className="grid grid-cols-2 gap-2 text-amber-950">
+                  <div>
+                    <span className="text-amber-800">Aadhaar No: </span>
+                    <span className="font-mono font-semibold">{selectedAstrologer.aadhaarNumber || "Not submitted"}</span>
                   </div>
+                  <div>
+                    <span className="text-amber-800">PAN No: </span>
+                    <span className="font-mono font-semibold uppercase">{selectedAstrologer.panNumber || "Not submitted"}</span>
+                  </div>
+                  <div>
+                    <span className="text-amber-800">Bank Name: </span>
+                    <span className="font-medium">{selectedAstrologer.bankName || "Not submitted"}</span>
+                  </div>
+                  <div>
+                    <span className="text-amber-800">Holder: </span>
+                    <span className="font-medium">{selectedAstrologer.bankHolder || selectedAstrologer.display_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-amber-800">Account No: </span>
+                    <span className="font-mono font-semibold">{selectedAstrologer.bankAccount || "Not submitted"}</span>
+                  </div>
+                  <div>
+                    <span className="text-amber-800">IFSC Code: </span>
+                    <span className="font-mono font-semibold uppercase">{selectedAstrologer.bankIfsc || "Not submitted"}</span>
+                  </div>
+                  {selectedAstrologer.upiId && (
+                    <div className="col-span-2">
+                      <span className="text-amber-800">UPI: </span>
+                      <span className="font-mono font-medium">{selectedAstrologer.upiId}</span>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
 
               {/* Admin Price Points & Muhurtham Authorization */}
               <div className="p-4 bg-amber-50/70 border-2 border-amber-300 rounded-xl space-y-3.5 shadow-xs">

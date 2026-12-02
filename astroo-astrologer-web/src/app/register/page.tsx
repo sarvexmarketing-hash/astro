@@ -27,6 +27,8 @@ import {
   FileText,
   MapPin,
   Calendar,
+  CreditCard,
+  Landmark,
 } from "lucide-react";
 
 const EXPERTISE_OPTIONS = [
@@ -81,9 +83,18 @@ export default function AstrologerRegisterPage() {
   const [location, setLocation] = useState("");
   const [introVideo, setIntroVideo] = useState("");
 
-  // Documents
-  const [certificates, setCertificates] = useState<Array<{ name: string; dataUrl: string }>>([]);
-  const [documents, setDocuments] = useState<Array<{ name: string; dataUrl: string }>>([]);
+  // Documents & Mandatory KYC
+  const [aadhaarNumber, setAadhaarNumber] = useState("");
+  const [panNumber, setPanNumber] = useState("");
+  const [certificates, setCertificates] = useState<Array<{ name: string; documentName: string; dataUrl: string }>>([]);
+  const [documents, setDocuments] = useState<Array<{ name: string; documentName: string; dataUrl: string }>>([]);
+
+  // Mandatory Bank Details
+  const [bankName, setBankName] = useState("");
+  const [accountHolderName, setAccountHolderName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [ifscCode, setIfscCode] = useState("");
+  const [upiId, setUpiId] = useState("");
 
   // Declaration
   const [isConfirmed, setIsConfirmed] = useState(false);
@@ -163,6 +174,25 @@ export default function AstrologerRegisterPage() {
     }
   };
 
+  const readFileAsDataUrl = async (file: File): Promise<string> => {
+    if (file.type.startsWith("image/")) {
+      try {
+        return await compressImage(file, 1600, 1600, 0.82);
+      } catch {
+        // Fallback to raw FileReader below
+      }
+    }
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Failed to read file"));
+      };
+      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.readAsDataURL(file);
+    });
+  };
+
   // Handle Certificate Upload
   const handleCertUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -174,32 +204,19 @@ export default function AstrologerRegisterPage() {
         continue;
       }
       try {
-        if (file.type.startsWith("image/")) {
-          const compressed = await compressImage(file, 1600, 1600, 0.82);
-          setCertificates((prev) => [...prev, { name: file.name, dataUrl: compressed }]);
-        } else {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === "string") {
-              setCertificates((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
-            }
-          };
-          reader.readAsDataURL(file);
-        }
+        const dataUrl = await readFileAsDataUrl(file);
+        setCertificates((prev) => [
+          ...prev,
+          { name: file.name, documentName: file.name.replace(/\.[^.]+$/, ""), dataUrl },
+        ]);
       } catch {
-        // Fallback to direct dataUrl
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") {
-            setCertificates((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
-          }
-        };
-        reader.readAsDataURL(file);
+        setErrorMessage(`Failed to read certificate "${file.name}"`);
       }
     }
+    e.target.value = "";
   };
 
-  // Handle Document Upload
+  // Handle Mandatory KYC Document Upload
   const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -210,28 +227,13 @@ export default function AstrologerRegisterPage() {
         continue;
       }
       try {
-        if (file.type.startsWith("image/")) {
-          const compressed = await compressImage(file, 1600, 1600, 0.82);
-          setDocuments((prev) => [...prev, { name: file.name, dataUrl: compressed }]);
-        } else {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === "string") {
-              setDocuments((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
-            }
-          };
-          reader.readAsDataURL(file);
-        }
+        const dataUrl = await readFileAsDataUrl(file);
+        setDocuments((prev) => [...prev, { name: file.name, documentName: "", dataUrl }]);
       } catch {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") {
-            setDocuments((prev) => [...prev, { name: file.name, dataUrl: reader.result as string }]);
-          }
-        };
-        reader.readAsDataURL(file);
+        setErrorMessage(`Failed to read document "${file.name}"`);
       }
     }
+    e.target.value = "";
   };
 
   const toggleSkill = (skill: string) => {
@@ -309,6 +311,61 @@ export default function AstrologerRegisterPage() {
       return;
     }
 
+    // Mandatory Aadhaar, PAN, Document Names & Bank Details validation
+    const cleanAadhaar = aadhaarNumber.replace(/[\s-]+/g, "");
+    if (!/^\d{12}$/.test(cleanAadhaar)) {
+      setErrorMessage("Please enter a valid 12-digit Aadhaar number (mandatory)");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const cleanPan = panNumber.trim().toUpperCase();
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
+      setErrorMessage("Please enter a valid 10-character PAN number, e.g. ABCDE1234F (mandatory)");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (documents.length === 0) {
+      setErrorMessage("Please upload at least one KYC document (Aadhaar Card / PAN Card) and fill its document name");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    for (let i = 0; i < documents.length; i++) {
+      if (!documents[i].documentName.trim()) {
+        setErrorMessage(`Please fill the mandatory Document Name for uploaded file "${documents[i].name}"`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
+
+    if (!bankName.trim()) {
+      setErrorMessage("Bank Name is mandatory");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (!accountHolderName.trim()) {
+      setErrorMessage("Bank Account Holder Name is mandatory");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const cleanAccNum = accountNumber.replace(/\s+/g, "");
+    if (!/^\d{6,20}$/.test(cleanAccNum)) {
+      setErrorMessage("Please enter a valid Bank Account Number (6-20 digits, mandatory)");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const cleanIfsc = ifscCode.trim().toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      setErrorMessage("Please enter a valid 11-character IFSC Code, e.g. SBIN0001234 (mandatory)");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     if (!isConfirmed) {
       setErrorMessage("You must accept the confirmation declaration before submitting");
       return;
@@ -336,7 +393,16 @@ export default function AstrologerRegisterPage() {
         location: location.trim() || undefined,
         introVideo: introVideo.trim() || undefined,
         certificates: certificates.map((c) => c.dataUrl),
+        certificateNames: certificates.map((c) => c.documentName.trim() || c.name),
         documents: documents.map((d) => d.dataUrl),
+        documentNames: documents.map((d) => d.documentName.trim()),
+        aadhaarNumber: cleanAadhaar,
+        panNumber: cleanPan,
+        bankName: bankName.trim(),
+        accountHolderName: accountHolderName.trim(),
+        accountNumber: cleanAccNum,
+        ifscCode: cleanIfsc,
+        upiId: upiId.trim() || undefined,
         isConfirmed: true,
         password: password.trim() || undefined,
       });
@@ -933,68 +999,295 @@ export default function AstrologerRegisterPage() {
                   <span>Upload Certificates (PDF / Images)</span>
                 </button>
                 {certificates.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="space-y-2 pt-2">
                     {certificates.map((cert, idx) => (
-                      <span
+                      <div
                         key={idx}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-medium"
+                        className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200"
                       >
-                        <FileCheck className="w-3.5 h-3.5 text-amber-600" />
-                        <span className="truncate max-w-[150px]">{cert.name}</span>
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <FileCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span className="truncate text-[11px] font-medium text-amber-900">{cert.name}</span>
+                        </div>
+                        <input
+                          type="text"
+                          value={cert.documentName}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCertificates((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, documentName: val } : c))
+                            );
+                          }}
+                          placeholder="Certificate Title (e.g. Jyotish Acharya)"
+                          className="h-8 px-2.5 rounded-lg border border-amber-300 bg-white text-xs text-zinc-900 focus:outline-none focus:border-amber-500 sm:w-56"
+                        />
                         <button
                           type="button"
                           onClick={() => setCertificates((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-zinc-400 hover:text-red-500"
+                          className="text-zinc-400 hover:text-red-500 self-end sm:self-center p-1"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
-                      </span>
+                      </div>
                     ))}
                   </div>
                 )}
               </div>
+            </div>
+          </div>
 
-              {/* Optional Supporting Documents Upload */}
-              <div className="sm:col-span-2 space-y-2">
-                <label className="block text-xs font-semibold text-zinc-900">
-                  Optional Supporting Documents (ID Card, References)
+          {/* ===================================================================== */}
+          {/* 5. IDENTITY & KYC DOCUMENTS (MANDATORY)                               */}
+          {/* ===================================================================== */}
+          <div className="bg-white rounded-3xl border border-[#FDE68A] p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-[#FDE68A]">
+              <div className="w-9 h-9 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-800 font-bold text-sm">
+                5
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900">Identity &amp; KYC Verification <span className="text-red-500">*</span></h2>
+                <p className="text-xs text-zinc-500">Mandatory government ID numbers and named KYC documents</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Aadhaar Number */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  Aadhaar Number <span className="text-red-500">*</span>
                 </label>
+                <div className="relative flex items-center">
+                  <CreditCard className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={14}
+                    value={aadhaarNumber}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
+                      const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+                      setAadhaarNumber(formatted);
+                    }}
+                    placeholder="1234 5678 9012"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs font-mono text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1">12-digit Aadhaar Card number</p>
+              </div>
+
+              {/* PAN Number */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  PAN Card Number <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <CreditCard className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    maxLength={10}
+                    value={panNumber}
+                    onChange={(e) => setPanNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))}
+                    placeholder="ABCDE1234F"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs font-mono uppercase text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1">10-character PAN (e.g. ABCDE1234F)</p>
+              </div>
+
+              {/* Mandatory KYC Documents Upload + Document Names */}
+              <div className="sm:col-span-2 space-y-2.5 pt-1">
+                <label className="block text-xs font-semibold text-zinc-900">
+                  KYC Documents &amp; Document Names (Aadhaar Card / PAN Card) <span className="text-red-500">*</span>
+                </label>
+                <p className="text-[11px] text-zinc-500">
+                  Upload your Aadhaar and PAN card scans/PDFs and enter the mandatory Document Name for each file.
+                </p>
                 <input
                   ref={docInputRef}
                   type="file"
                   multiple
-                  accept="image/jpeg,image/png,application/pdf"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
                   onChange={handleDocUpload}
                   className="hidden"
                 />
                 <button
                   type="button"
                   onClick={() => docInputRef.current?.click()}
-                  className="px-4 py-2 rounded-xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-300 text-xs font-bold text-zinc-700 flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950 flex items-center gap-2 cursor-pointer"
                 >
-                  <FileText className="w-4 h-4 text-amber-600" />
-                  <span>Upload Supporting Documents (PDF / Images)</span>
+                  <FileText className="w-4 h-4 text-amber-700" />
+                  <span>Upload Aadhaar / PAN / KYC Documents (PDF / Images)</span>
                 </button>
+
                 {documents.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="space-y-2.5 pt-2">
                     {documents.map((doc, idx) => (
-                      <span
+                      <div
                         key={idx}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-100 text-zinc-800 border border-zinc-200 text-[11px] font-medium"
+                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2"
                       >
-                        <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="truncate max-w-[150px]">{doc.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => setDocuments((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-zinc-400 hover:text-red-500"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span className="truncate text-xs font-semibold text-zinc-800">{doc.name}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDocuments((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-zinc-400 hover:text-red-500 p-1"
+                            title="Remove document"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <label className="text-[11px] font-bold text-zinc-700 shrink-0">
+                            Document Name <span className="text-red-500">*</span>:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={doc.documentName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setDocuments((prev) =>
+                                prev.map((d, i) => (i === idx ? { ...d, documentName: val } : d))
+                              );
+                            }}
+                            placeholder="e.g. Aadhaar Card, PAN Card, Bank Passbook"
+                            className="flex-1 h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-900 focus:outline-none focus:border-amber-500"
+                          />
+                          <div className="flex gap-1 flex-wrap">
+                            {["Aadhaar Card", "PAN Card", "Bank Passbook"].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => {
+                                  setDocuments((prev) =>
+                                    prev.map((d, i) => (i === idx ? { ...d, documentName: preset } : d))
+                                  );
+                                }}
+                                className="px-2 py-1 rounded-md text-[10px] font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer"
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
+
+          {/* ===================================================================== */}
+          {/* 6. BANK DETAILS FOR SETTLEMENT (MANDATORY)                            */}
+          {/* ===================================================================== */}
+          <div className="bg-white rounded-3xl border border-[#FDE68A] p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-[#FDE68A]">
+              <div className="w-9 h-9 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-800 font-bold text-sm">
+                6
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900">Bank Account Details <span className="text-red-500">*</span></h2>
+                <p className="text-xs text-zinc-500">Mandatory payout bank account for your consultation earnings</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Bank Name */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  Bank Name <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Landmark className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    placeholder="e.g. State Bank of India, HDFC Bank"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Account Holder Name */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  Account Holder Name <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <User className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    value={accountHolderName}
+                    onChange={(e) => setAccountHolderName(e.target.value)}
+                    placeholder="Exact name as on bank passbook"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Account Number */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  Account Number <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <CreditCard className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={20}
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 20))}
+                    placeholder="Enter 9-18 digit account number"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs font-mono text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* IFSC Code */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  IFSC Code <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Landmark className="w-4 h-4 text-zinc-400 absolute left-3.5" />
+                  <input
+                    type="text"
+                    maxLength={11}
+                    value={ifscCode}
+                    onChange={(e) => setIfscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11))}
+                    placeholder="e.g. SBIN0001234"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 text-xs font-mono uppercase text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                    required
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1">11-character IFSC (e.g. HDFC0001234)</p>
+              </div>
+
+              {/* Optional UPI ID */}
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-zinc-900 mb-1">
+                  Optional UPI ID (for quick settlements)
+                </label>
+                <input
+                  type="text"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="e.g. yourname@okicici"
+                  className="w-full h-11 px-4 rounded-xl border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                />
               </div>
             </div>
 
@@ -1009,14 +1302,14 @@ export default function AstrologerRegisterPage() {
                   required
                 />
                 <span className="text-xs text-zinc-700 leading-snug">
-                  <strong>I confirm that the information provided by me is accurate and complete.</strong> I agree to undergo practitioner credential verification and abide by AstroWave's ethical consultation standards.
+                  <strong>I confirm that all KYC, Aadhaar, PAN, bank account, and professional details provided by me are accurate and complete.</strong> I agree to undergo practitioner credential verification and abide by AstroWave's ethical consultation standards.
                 </span>
               </label>
             </div>
           </div>
 
           {/* ===================================================================== */}
-          {/* 5. SUBMIT APPLICATION CTA                                             */}
+          {/* 7. SUBMIT APPLICATION CTA                                             */}
           {/* ===================================================================== */}
           <div className="pt-2">
             <button

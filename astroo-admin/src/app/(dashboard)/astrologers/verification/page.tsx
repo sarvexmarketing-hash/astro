@@ -73,7 +73,16 @@ export interface ApplicationItem {
   location?: string | null
   intro_video?: string | null
   certificates?: any[]
+  certificate_names?: string[]
   documents?: any[]
+  document_names?: string[]
+  aadhaar_number?: string | null
+  pan_number?: string | null
+  bank_name?: string | null
+  account_holder_name?: string | null
+  account_number?: string | null
+  ifsc_code?: string | null
+  upi_id?: string | null
   status: 'SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED'
   rejection_reason?: string | null
   submitted_at: string
@@ -116,6 +125,12 @@ export default function AstrologerVerificationPage() {
   const [editBio, setEditBio] = useState('')
   const [editExp, setEditExp] = useState<number>(1)
   const [editLocation, setEditLocation] = useState('')
+  const [editAadhaar, setEditAadhaar] = useState('')
+  const [editPan, setEditPan] = useState('')
+  const [editBankName, setEditBankName] = useState('')
+  const [editAccountHolderName, setEditAccountHolderName] = useState('')
+  const [editAccountNumber, setEditAccountNumber] = useState('')
+  const [editIfscCode, setEditIfscCode] = useState('')
   const [editPhotoBase64, setEditPhotoBase64] = useState('')
   const [removeEditPhoto, setRemoveEditPhoto] = useState(false)
   const [isSavingEdit, setIsSavingEdit] = useState(false)
@@ -245,6 +260,12 @@ export default function AstrologerVerificationPage() {
     setEditBio(app.bio || '')
     setEditExp(app.years_of_experience || 1)
     setEditLocation(app.location || '')
+    setEditAadhaar(app.aadhaar_number || '')
+    setEditPan(app.pan_number || '')
+    setEditBankName(app.bank_name || '')
+    setEditAccountHolderName(app.account_holder_name || '')
+    setEditAccountNumber(app.account_number || '')
+    setEditIfscCode(app.ifsc_code || '')
     setEditPhotoBase64('')
     setRemoveEditPhoto(false)
     setIsEditModalOpen(true)
@@ -297,6 +318,12 @@ export default function AstrologerVerificationPage() {
           bio: editBio,
           experienceYears: editExp,
           location: editLocation,
+          ...(editAadhaar ? { aadhaarNumber: editAadhaar } : {}),
+          ...(editPan ? { panNumber: editPan } : {}),
+          ...(editBankName ? { bankName: editBankName } : {}),
+          ...(editAccountHolderName ? { accountHolderName: editAccountHolderName } : {}),
+          ...(editAccountNumber ? { accountNumber: editAccountNumber } : {}),
+          ...(editIfscCode ? { ifscCode: editIfscCode } : {}),
           ...(removeEditPhoto
             ? { removePhoto: true }
             : editPhotoBase64
@@ -751,9 +778,11 @@ export default function AstrologerVerificationPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {selectedApp.certificates.map((cert: any, idx: number) => {
                         const certUrl = typeof cert === 'string' ? cert : cert?.url || cert?.dataUrl || '#';
-                        const certName = typeof cert === 'string' 
-                          ? (cert.split('/').pop() || `Certificate ${idx + 1}`) 
-                          : (cert.name || `Certificate ${idx + 1}`);
+                        const certName =
+                          selectedApp.certificate_names?.[idx] ||
+                          (typeof cert === 'string'
+                            ? (cert.split('/').pop() || `Certificate ${idx + 1}`)
+                            : (cert.name || `Certificate ${idx + 1}`));
                         return (
                           <div
                             key={idx}
@@ -801,9 +830,11 @@ export default function AstrologerVerificationPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {selectedApp.documents.map((docItem: any, idx: number) => {
                         const docUrl = typeof docItem === 'string' ? docItem : docItem?.url || docItem?.dataUrl || '#';
-                        const docName = typeof docItem === 'string'
-                          ? (docItem.split('/').pop() || `Identity Document ${idx + 1}`)
-                          : (docItem.name || `Identity Document ${idx + 1}`);
+                        const docName =
+                          selectedApp.document_names?.[idx] ||
+                          (typeof docItem === 'string'
+                            ? (docItem.split('/').pop() || `Identity Document ${idx + 1}`)
+                            : (docItem.name || `Identity Document ${idx + 1}`));
                         return (
                           <div
                             key={idx}
@@ -840,6 +871,43 @@ export default function AstrologerVerificationPage() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Section 5: Identity & Bank Settlement Details */}
+              <div className="p-4 rounded-xl border bg-amber-50/50 border-amber-200 space-y-3">
+                <h3 className="font-bold text-xs text-amber-950 uppercase tracking-wider">5. Identity (Aadhaar / PAN) &amp; Bank Details</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">Aadhaar Number:</span>
+                    <span className="font-mono font-bold text-zinc-900">{selectedApp.aadhaar_number || "Not provided"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">PAN Number:</span>
+                    <span className="font-mono font-bold uppercase text-zinc-900">{selectedApp.pan_number || "Not provided"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">Bank Name:</span>
+                    <span className="font-semibold text-zinc-900">{selectedApp.bank_name || "Not provided"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">Account Holder Name:</span>
+                    <span className="font-semibold text-zinc-900">{selectedApp.account_holder_name || "Not provided"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">Account Number:</span>
+                    <span className="font-mono font-bold text-zinc-900">{selectedApp.account_number || "Not provided"}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-lg border border-amber-100">
+                    <span className="text-zinc-500 block">IFSC Code:</span>
+                    <span className="font-mono font-bold uppercase text-zinc-900">{selectedApp.ifsc_code || "Not provided"}</span>
+                  </div>
+                  {selectedApp.upi_id && (
+                    <div className="p-2.5 bg-white rounded-lg border border-amber-100 sm:col-span-2">
+                      <span className="text-zinc-500 block">UPI ID:</span>
+                      <span className="font-mono font-semibold text-zinc-900">{selectedApp.upi_id}</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Rejection notice if rejected */}
@@ -1032,7 +1100,7 @@ export default function AstrologerVerificationPage() {
       {/* EDIT MODAL (Prompt Section 10)                                            */}
       {/* ========================================================================= */}
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Astrologer Application</DialogTitle>
             <DialogDescription>
@@ -1132,6 +1200,63 @@ export default function AstrologerVerificationPage() {
                 onChange={(e) => setEditBio(e.target.value)}
                 className="w-full text-xs p-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">Aadhaar Number</label>
+                <Input
+                  value={editAadhaar}
+                  onChange={(e) => setEditAadhaar(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                  placeholder="12-digit Aadhaar"
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">PAN Number</label>
+                <Input
+                  value={editPan}
+                  onChange={(e) => setEditPan(e.target.value.toUpperCase().slice(0, 10))}
+                  placeholder="ABCDE1234F"
+                  className="font-mono uppercase text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">Bank Name</label>
+                <Input
+                  value={editBankName}
+                  onChange={(e) => setEditBankName(e.target.value)}
+                  placeholder="e.g. SBI, HDFC Bank"
+                  className="text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">Account Holder</label>
+                <Input
+                  value={editAccountHolderName}
+                  onChange={(e) => setEditAccountHolderName(e.target.value)}
+                  placeholder="Account holder name"
+                  className="text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">Account Number</label>
+                <Input
+                  value={editAccountNumber}
+                  onChange={(e) => setEditAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 20))}
+                  placeholder="Account number"
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-zinc-700 block mb-1">IFSC Code</label>
+                <Input
+                  value={editIfscCode}
+                  onChange={(e) => setEditIfscCode(e.target.value.toUpperCase().slice(0, 11))}
+                  placeholder="SBIN0001234"
+                  className="font-mono uppercase text-xs"
+                />
+              </div>
             </div>
           </div>
 

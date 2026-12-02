@@ -17,7 +17,16 @@ export interface AstrologerApplicationPayload {
   location?: string;
   introVideo?: string;
   certificates?: string[];
-  documents?: string[];
+  certificateNames?: string[];
+  documents: string[];
+  documentNames: string[];
+  aadhaarNumber: string;
+  panNumber: string;
+  bankName: string;
+  accountHolderName: string;
+  accountNumber: string;
+  ifscCode: string;
+  upiId?: string;
   isConfirmed: boolean;
   password?: string;
 }
