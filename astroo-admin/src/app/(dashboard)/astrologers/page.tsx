@@ -31,7 +31,10 @@ import {
   Sparkles,
   Phone,
   MessageSquare,
-  Pencil
+  Pencil,
+  Camera,
+  Upload,
+  Check
 } from "lucide-react"
 import {
   DropdownMenu,
@@ -116,6 +119,59 @@ export default function AstrologersPage() {
   const [adminMuhuratEligible, setAdminMuhuratEligible] = useState<boolean>(false)
   const [adminChatEnabled, setAdminChatEnabled] = useState<boolean>(true)
   const [adminCallEnabled, setAdminCallEnabled] = useState<boolean>(true)
+  const [adminPhotoBase64, setAdminPhotoBase64] = useState<string>("")
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false)
+
+  const handleAdminPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file (.jpg, .jpeg, .png, .webp)')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image size must be under 5MB')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setAdminPhotoBase64(reader.result)
+        toast.info('New photo selected. Click "Save Photo" or approve/update to apply.')
+      }
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleSaveAdminPhoto = async (astrologerId: string) => {
+    if (!adminPhotoBase64) return
+    try {
+      setIsUploadingPhoto(true)
+      const res = await api.put<{ success: boolean; data?: any }>(`/admin/astrologers/${astrologerId}/verify`, {
+        avatarUrl: adminPhotoBase64,
+        chatRate: Number(adminChatRate) || 20,
+        callRate: Number(adminCallRate) || 25,
+        isMuhuratEligible: Boolean(adminMuhuratEligible),
+        isChatEnabled: Boolean(adminChatEnabled),
+        isCallEnabled: Boolean(adminCallEnabled),
+      })
+
+      // Update state with new photo preview
+      const newPhotoUrl = adminPhotoBase64
+      setAstrologers(prev =>
+        prev.map(a => (a.id === astrologerId ? { ...a, profile_image_url: newPhotoUrl } : a))
+      )
+      if (selectedAstrologer && selectedAstrologer.id === astrologerId) {
+        setSelectedAstrologer({ ...selectedAstrologer, profile_image_url: newPhotoUrl })
+      }
+      toast.success('Astrologer profile photo updated and saved successfully!')
+      setAdminPhotoBase64('')
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update photo')
+    } finally {
+      setIsUploadingPhoto(false)
+    }
+  }
 
   const handleOpenReviewModal = (astrologer: AstrologerWithDetails) => {
     setSelectedAstrologer(astrologer)
@@ -124,6 +180,7 @@ export default function AstrologersPage() {
     setAdminMuhuratEligible(Boolean(astrologer.is_muhurat_eligible))
     setAdminChatEnabled(astrologer.is_chat_enabled !== false)
     setAdminCallEnabled(astrologer.is_call_enabled !== false)
+    setAdminPhotoBase64("")
     setIsRejecting(false)
     setRejectionReason("")
     setIsReviewModalOpen(true)
@@ -358,6 +415,7 @@ export default function AstrologersPage() {
         isMuhuratEligible: Boolean(adminMuhuratEligible),
         isChatEnabled: Boolean(adminChatEnabled),
         isCallEnabled: Boolean(adminCallEnabled),
+        ...(adminPhotoBase64 ? { avatarUrl: adminPhotoBase64 } : {})
       })
 
       const updatedChat = Number(adminChatRate) || 20
@@ -909,19 +967,53 @@ export default function AstrologersPage() {
             <div className="space-y-4 py-2">
               {/* Profile Overview Card */}
               <div className="p-4 bg-muted/50 rounded-lg border space-y-3">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-12 w-12 border">
-                    {selectedAstrologer.profile_image_url ? (
-                      <AvatarImage src={selectedAstrologer.profile_image_url} alt={selectedAstrologer.display_name} />
-                    ) : null}
-                    <AvatarFallback className="bg-amber-200 text-amber-900 font-bold text-lg">
-                      {selectedAstrologer.display_name.substring(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <h3 className="font-bold text-lg">{selectedAstrologer.display_name}</h3>
-                    <p className="text-xs text-muted-foreground">Phone: {selectedAstrologer.phone || "N/A"}</p>
-                    <p className="text-xs text-muted-foreground">Experience: {selectedAstrologer.experience_years} Years • {selectedAstrologer.education}</p>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-14 w-14 border-2 border-amber-300 shadow-xs">
+                      {adminPhotoBase64 ? (
+                        <AvatarImage src={adminPhotoBase64} alt={selectedAstrologer.display_name} />
+                      ) : selectedAstrologer.profile_image_url ? (
+                        <AvatarImage src={selectedAstrologer.profile_image_url} alt={selectedAstrologer.display_name} />
+                      ) : null}
+                      <AvatarFallback className="bg-amber-200 text-amber-900 font-bold text-lg">
+                        {selectedAstrologer.display_name.substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <h3 className="font-bold text-lg">{selectedAstrologer.display_name}</h3>
+                      <p className="text-xs text-muted-foreground">Phone: {selectedAstrologer.phone || "N/A"}</p>
+                      <p className="text-xs text-muted-foreground">Experience: {selectedAstrologer.experience_years} Years • {selectedAstrologer.education}</p>
+                    </div>
+                  </div>
+
+                  {/* Admin Photo Upload & Replace */}
+                  <div className="flex items-center gap-2">
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border bg-white hover:bg-zinc-50 text-zinc-700 shadow-2xs transition-colors">
+                      <Camera className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{adminPhotoBase64 ? 'Change Photo' : 'Upload Real Photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={handleAdminPhotoSelect}
+                      />
+                    </label>
+                    {adminPhotoBase64 && (
+                      <Button
+                        size="sm"
+                        variant="default"
+                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-8 px-2.5 gap-1"
+                        disabled={isUploadingPhoto}
+                        onClick={() => handleSaveAdminPhoto(selectedAstrologer.id)}
+                      >
+                        {isUploadingPhoto ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        <span>Save Photo</span>
+                      </Button>
+                    )}
                   </div>
                 </div>
 
