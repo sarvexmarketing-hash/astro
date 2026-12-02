@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { api } from "@/lib/api-client"
+import { compressImageToBase64 } from "@/lib/image-utils"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -122,47 +123,40 @@ export default function AstrologersPage() {
   const [adminPhotoBase64, setAdminPhotoBase64] = useState<string>("")
   const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false)
 
-  const handleAdminPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAdminPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file (.jpg, .jpeg, .png, .webp)')
-      return
+    try {
+      const compressed = await compressImageToBase64(file)
+      setAdminPhotoBase64(compressed)
+      toast.info('New photo selected. Click "Save Photo" or save to apply.')
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to read selected image')
+    } finally {
+      e.target.value = ''
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image size must be under 5MB')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAdminPhotoBase64(reader.result)
-        toast.info('New photo selected. Click "Save Photo" or approve/update to apply.')
-      }
-    }
-    reader.readAsDataURL(file)
   }
 
   const handleSaveAdminPhoto = async (astrologerId: string) => {
     if (!adminPhotoBase64) return
     try {
       setIsUploadingPhoto(true)
-      const res = await api.put<{ success: boolean; data?: any }>(`/admin/astrologers/${astrologerId}/verify`, {
-        avatarUrl: adminPhotoBase64,
-        chatRate: Number(adminChatRate) || 20,
-        callRate: Number(adminCallRate) || 25,
-        isMuhuratEligible: Boolean(adminMuhuratEligible),
-        isChatEnabled: Boolean(adminChatEnabled),
-        isCallEnabled: Boolean(adminCallEnabled),
-      })
+      const res = await api.put<{ success: boolean; data?: { avatarUrl?: string | null } }>(
+        `/admin/astrologers/${astrologerId}/verify`,
+        {
+          avatarUrl: adminPhotoBase64,
+        }
+      )
 
-      // Update state with new photo preview
-      const newPhotoUrl = adminPhotoBase64
+      const newPhotoUrl = res?.data?.avatarUrl || adminPhotoBase64
       setAstrologers(prev =>
         prev.map(a => (a.id === astrologerId ? { ...a, profile_image_url: newPhotoUrl } : a))
       )
       if (selectedAstrologer && selectedAstrologer.id === astrologerId) {
         setSelectedAstrologer({ ...selectedAstrologer, profile_image_url: newPhotoUrl })
+      }
+      if (quickRateAstrologer && quickRateAstrologer.id === astrologerId) {
+        setQuickRateAstrologer({ ...quickRateAstrologer, profile_image_url: newPhotoUrl })
       }
       toast.success('Astrologer profile photo updated and saved successfully!')
       setAdminPhotoBase64('')
@@ -170,6 +164,89 @@ export default function AstrologersPage() {
       toast.error(err?.message || 'Failed to update photo')
     } finally {
       setIsUploadingPhoto(false)
+    }
+  }
+
+  // Dedicated Edit Profile & Photo Modal States
+  const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false)
+  const [editProfileAstrologer, setEditProfileAstrologer] = useState<AstrologerWithDetails | null>(null)
+  const [editDisplayName, setEditDisplayName] = useState("")
+  const [editExperienceYears, setEditExperienceYears] = useState<number>(0)
+  const [editBio, setEditBio] = useState("")
+  const [editPhotoBase64, setEditPhotoBase64] = useState<string>("")
+  const [removeEditPhoto, setRemoveEditPhoto] = useState<boolean>(false)
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false)
+
+  const handleOpenEditProfileModal = (astrologer: AstrologerWithDetails) => {
+    setEditProfileAstrologer(astrologer)
+    setEditDisplayName(astrologer.display_name || "")
+    setEditExperienceYears(Number(astrologer.experience_years) || 0)
+    setEditBio(astrologer.bio || astrologer.aboutText || "")
+    setEditPhotoBase64("")
+    setRemoveEditPhoto(false)
+    setIsEditProfileModalOpen(true)
+  }
+
+  const handleEditProfilePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const compressed = await compressImageToBase64(file)
+      setEditPhotoBase64(compressed)
+      setRemoveEditPhoto(false)
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to load image')
+    } finally {
+      e.target.value = ''
+    }
+  }
+
+  const handleSaveEditProfile = async () => {
+    if (!editProfileAstrologer) return
+    if (!editDisplayName.trim()) {
+      toast.error('Display name cannot be empty')
+      return
+    }
+    try {
+      setIsSavingProfile(true)
+      const res = await api.put<{
+        success: boolean
+        data?: { avatarUrl?: string | null; displayName?: string; bio?: string; experienceYears?: number }
+      }>(`/admin/astrologers/${editProfileAstrologer.id}/verify`, {
+        displayName: editDisplayName.trim(),
+        bio: editBio.trim(),
+        experienceYears: Number(editExperienceYears) || 0,
+        ...(removeEditPhoto
+          ? { removePhoto: true }
+          : editPhotoBase64
+          ? { avatarUrl: editPhotoBase64 }
+          : {}),
+      })
+
+      const finalPhoto = removeEditPhoto
+        ? ''
+        : res?.data?.avatarUrl || editPhotoBase64 || editProfileAstrologer.profile_image_url || ''
+
+      setAstrologers(prev =>
+        prev.map(a =>
+          a.id === editProfileAstrologer.id
+            ? {
+                ...a,
+                display_name: editDisplayName.trim(),
+                bio: editBio.trim(),
+                aboutText: editBio.trim(),
+                experience_years: Number(editExperienceYears) || 0,
+                profile_image_url: finalPhoto,
+              }
+            : a
+        )
+      )
+      toast.success(`Updated ${editDisplayName.trim()}'s profile & photo!`)
+      setIsEditProfileModalOpen(false)
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save astrologer profile')
+    } finally {
+      setIsSavingProfile(false)
     }
   }
 
@@ -406,18 +483,22 @@ export default function AstrologersPage() {
     reason?: string
   ) => {
     try {
-      await api.put(`/admin/astrologers/${id}/verify`, {
-        isVerified: newStatus === 'verified',
-        status: newStatus === 'verified' ? 'approved' : newStatus,
-        reason,
-        chatRate: Number(adminChatRate) || 20,
-        callRate: Number(adminCallRate) || 25,
-        isMuhuratEligible: Boolean(adminMuhuratEligible),
-        isChatEnabled: Boolean(adminChatEnabled),
-        isCallEnabled: Boolean(adminCallEnabled),
-        ...(adminPhotoBase64 ? { avatarUrl: adminPhotoBase64 } : {})
-      })
+      const res = await api.put<{ success: boolean; data?: { avatarUrl?: string | null } }>(
+        `/admin/astrologers/${id}/verify`,
+        {
+          isVerified: newStatus === 'verified',
+          status: newStatus === 'verified' ? 'approved' : newStatus,
+          reason,
+          chatRate: Number(adminChatRate) || 20,
+          callRate: Number(adminCallRate) || 25,
+          isMuhuratEligible: Boolean(adminMuhuratEligible),
+          isChatEnabled: Boolean(adminChatEnabled),
+          isCallEnabled: Boolean(adminCallEnabled),
+          ...(adminPhotoBase64 ? { avatarUrl: adminPhotoBase64 } : {}),
+        }
+      )
 
+      const updatedPhoto = res?.data?.avatarUrl || (adminPhotoBase64 ? adminPhotoBase64 : undefined)
       const updatedChat = Number(adminChatRate) || 20
       const updatedCall = Number(adminCallRate) || 25
       const updatedMuhurat = Boolean(adminMuhuratEligible)
@@ -429,6 +510,7 @@ export default function AstrologersPage() {
           a.id === id
             ? {
                 ...a,
+                ...(updatedPhoto !== undefined ? { profile_image_url: updatedPhoto || '' } : {}),
                 verification_status: newStatus,
                 is_active: newStatus === 'verified',
                 is_online: newStatus === 'verified',
@@ -450,6 +532,7 @@ export default function AstrologersPage() {
       if (selectedAstrologer && selectedAstrologer.id === id) {
         setSelectedAstrologer({
           ...selectedAstrologer,
+          ...(updatedPhoto !== undefined ? { profile_image_url: updatedPhoto || '' } : {}),
           verification_status: newStatus,
           is_active: newStatus === 'verified',
           chat_rate: updatedChat,
@@ -465,6 +548,7 @@ export default function AstrologersPage() {
         })
       }
 
+      setAdminPhotoBase64("")
       setIsReviewModalOpen(false)
       setIsRejecting(false)
       setRejectionReason("")
@@ -724,14 +808,24 @@ export default function AstrologersPage() {
                 <TableRow key={astrologer.id} className="hover:bg-muted/50 transition-colors">
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-3">
-                      <Avatar className="h-10 w-10 border border-border">
-                        {astrologer.profile_image_url ? (
-                          <AvatarImage src={astrologer.profile_image_url} alt={astrologer.display_name} />
-                        ) : null}
-                        <AvatarFallback className="bg-amber-100 text-amber-900 font-bold">
-                          {astrologer.display_name.substring(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditProfileModal(astrologer)}
+                        className="relative group/avatar rounded-full focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                        title="Click to add or edit astrologer profile photo"
+                      >
+                        <Avatar className="h-10 w-10 border border-border group-hover/avatar:border-amber-500 transition-colors">
+                          {astrologer.profile_image_url ? (
+                            <AvatarImage src={astrologer.profile_image_url} alt={astrologer.display_name} />
+                          ) : null}
+                          <AvatarFallback className="bg-amber-100 text-amber-900 font-bold">
+                            {astrologer.display_name.substring(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="absolute -bottom-0.5 -right-0.5 bg-amber-500 text-white rounded-full p-0.5 shadow-xs opacity-85 group-hover/avatar:opacity-100 transition-opacity">
+                          <Camera className="h-2.5 w-2.5" />
+                        </span>
+                      </button>
                       <div className="flex flex-col">
                         <span className="font-semibold text-foreground">{astrologer.display_name}</span>
                         <span className="text-xs text-muted-foreground">{astrologer.phone || "Verified Contact"}</span>
@@ -872,12 +966,29 @@ export default function AstrologersPage() {
                         </>
                       )}
 
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs font-medium text-amber-800 bg-amber-50/70 hover:bg-amber-100 border-amber-300 gap-1 cursor-pointer"
+                        onClick={() => handleOpenEditProfileModal(astrologer)}
+                        title="Add or edit astrologer profile photo & details"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-amber-700" />
+                        Edit Photo
+                      </Button>
+
                       <DropdownMenu>
                         <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground h-8 w-8 p-0 cursor-pointer">
                           <MoreHorizontal className="h-4 w-4" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuItem
+                            className="text-amber-800 font-medium focus:text-amber-900 focus:bg-amber-50 cursor-pointer"
+                            onClick={() => handleOpenEditProfileModal(astrologer)}
+                          >
+                            <Camera className="mr-2 h-4 w-4 text-amber-600" /> Edit Photo & Profile
+                          </DropdownMenuItem>
                           <DropdownMenuItem
                             className="text-amber-800 font-medium focus:text-amber-900 focus:bg-amber-50 cursor-pointer"
                             onClick={() => handleOpenQuickRateModal(astrologer)}
@@ -1519,21 +1630,36 @@ export default function AstrologersPage() {
             </DialogHeader>
 
             <div className="space-y-4 py-2">
-              <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50/60 border border-amber-200">
-                <Avatar className="h-10 w-10 border border-amber-300">
-                  {quickRateAstrologer.profile_image_url ? (
-                    <AvatarImage src={quickRateAstrologer.profile_image_url} alt={quickRateAstrologer.display_name} />
-                  ) : null}
-                  <AvatarFallback className="bg-amber-200 text-amber-900 font-bold">
-                    {quickRateAstrologer.display_name.substring(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <div className="font-bold text-sm text-amber-950">{quickRateAstrologer.display_name}</div>
-                  <div className="text-xs text-amber-800">
-                    {quickRateAstrologer.phone || "Verified Contact"} • {quickRateAstrologer.verification_status.toUpperCase()}
+              <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-amber-50/60 border border-amber-200">
+                <div className="flex items-center gap-3">
+                  <Avatar className="h-10 w-10 border border-amber-300">
+                    {quickRateAstrologer.profile_image_url ? (
+                      <AvatarImage src={quickRateAstrologer.profile_image_url} alt={quickRateAstrologer.display_name} />
+                    ) : null}
+                    <AvatarFallback className="bg-amber-200 text-amber-900 font-bold">
+                      {quickRateAstrologer.display_name.substring(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <div className="font-bold text-sm text-amber-950">{quickRateAstrologer.display_name}</div>
+                    <div className="text-xs text-amber-800">
+                      {quickRateAstrologer.phone || "Verified Contact"} • {quickRateAstrologer.verification_status.toUpperCase()}
+                    </div>
                   </div>
                 </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-xs h-7 px-2 border-amber-300 bg-white hover:bg-amber-50 text-amber-900 gap-1"
+                  onClick={() => {
+                    setIsQuickRateModalOpen(false)
+                    handleOpenEditProfileModal(quickRateAstrologer)
+                  }}
+                >
+                  <Camera className="h-3 w-3" />
+                  Edit Photo
+                </Button>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1671,6 +1797,145 @@ export default function AstrologersPage() {
                   <>
                     <CheckCircle2 className="h-4 w-4 mr-1.5" />
                     Save Pricing Changes
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Edit Astrologer Profile & Photo Dialog */}
+      {editProfileAstrologer && (
+        <Dialog open={isEditProfileModalOpen} onOpenChange={setIsEditProfileModalOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="text-lg flex items-center gap-2">
+                <Camera className="h-5 w-5 text-amber-600" />
+                <span>Edit Astrologer Profile & Photo</span>
+              </DialogTitle>
+              <DialogDescription>
+                Add, replace, or remove the real profile photo and edit profile details for{" "}
+                <span className="font-semibold text-foreground">{editProfileAstrologer.display_name}</span>.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2">
+              {/* Photo Upload Section */}
+              <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                <Avatar className="h-20 w-20 border-2 border-amber-400 shadow-sm shrink-0">
+                  {!removeEditPhoto && (editPhotoBase64 || editProfileAstrologer.profile_image_url) ? (
+                    <AvatarImage
+                      src={editPhotoBase64 || editProfileAstrologer.profile_image_url || ''}
+                      alt={editDisplayName || editProfileAstrologer.display_name}
+                      className="object-cover"
+                    />
+                  ) : null}
+                  <AvatarFallback className="bg-amber-200 text-amber-900 font-bold text-2xl">
+                    {(editDisplayName || editProfileAstrologer.display_name).substring(0, 2).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+
+                <div className="flex-1 space-y-2 text-center sm:text-left">
+                  <div className="text-xs font-semibold text-amber-950">
+                    Official Practitioner Photo
+                  </div>
+                  <p className="text-[11px] text-amber-900/80 leading-relaxed">
+                    Displayed across the Customer Portal, Live Consultation cards, and Admin dashboard.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {editPhotoBase64 || (!removeEditPhoto && editProfileAstrologer.profile_image_url)
+                          ? 'Change Photo'
+                          : 'Add Photo'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={handleEditProfilePhotoSelect}
+                      />
+                    </label>
+
+                    {(editPhotoBase64 || (!removeEditPhoto && editProfileAstrologer.profile_image_url)) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 gap-1"
+                        onClick={() => {
+                          setEditPhotoBase64('')
+                          setRemoveEditPhoto(true)
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove Photo
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Editable Profile Fields */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-xs font-bold text-zinc-800 block">Display Name</label>
+                  <Input
+                    value={editDisplayName}
+                    onChange={(e) => setEditDisplayName(e.target.value)}
+                    placeholder="Astrologer display name"
+                    className="bg-white"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-zinc-800 block">Experience (Yrs)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="99"
+                    value={editExperienceYears}
+                    onChange={(e) => setEditExperienceYears(Number(e.target.value))}
+                    className="bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-zinc-800 block">Bio / About Astrologer</label>
+                <textarea
+                  rows={3}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  placeholder="Enter astrologer specialization, background, and consultation focus..."
+                  className="w-full text-xs p-3 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+              <Button
+                variant="outline"
+                onClick={() => setIsEditProfileModalOpen(false)}
+                disabled={isSavingProfile}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                onClick={handleSaveEditProfile}
+                disabled={isSavingProfile}
+              >
+                {isSavingProfile ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 mr-1.5 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                    Save Profile & Photo
                   </>
                 )}
               </Button>
