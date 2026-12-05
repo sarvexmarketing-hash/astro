@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { getSocketBaseUrl } from '../lib/api-config';
 import { getToken } from '../lib/api-client';
@@ -121,56 +121,56 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user?.id]);
 
-  const clearIncomingCall = () => {
+  const clearIncomingCall = useCallback(() => {
     setIncomingCall(null);
-  };
+  }, []);
 
-  const joinConsultation = (consultationId: string) => {
+  const joinConsultation = useCallback((consultationId: string) => {
     if (socketRef.current && consultationId) {
       socketRef.current.emit('join_consultation', { consultationId });
     }
-  };
+  }, []);
 
-  const leaveConsultation = (consultationId: string) => {
+  const leaveConsultation = useCallback((consultationId: string) => {
     if (socketRef.current && consultationId) {
       socketRef.current.emit('leave_consultation', { consultationId });
     }
-  };
+  }, []);
 
-  const sendMessage = (data: any, callback?: (res: any) => void) => {
+  const sendMessage = useCallback((data: any, callback?: (res: any) => void) => {
     if (socketRef.current) {
       socketRef.current.emit('send_message', data, callback);
     }
-  };
+  }, []);
 
-  const sendCallInvite = (
+  const sendCallInvite = useCallback((
     data: { consultationId: string; type: 'voice' | 'video'; sessionId?: string; callerName?: string },
     callback?: (res: any) => void
   ) => {
     if (socketRef.current) {
       socketRef.current.emit('call_invite', data, callback);
     }
-  };
+  }, []);
 
-  const acceptCall = (data: { consultationId: string; sessionId: string }) => {
+  const acceptCall = useCallback((data: { consultationId: string; sessionId: string }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_accept', data);
     }
     setIncomingCall(null);
-  };
+  }, []);
 
-  const rejectCall = (data: { consultationId: string; sessionId: string; reason?: string }) => {
+  const rejectCall = useCallback((data: { consultationId: string; sessionId: string; reason?: string }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_reject', data);
     }
     setIncomingCall(null);
-  };
+  }, []);
 
-  const endCall = (data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
+  const endCall = useCallback((data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_end', data);
     }
-  };
+  }, []);
 
   return (
     <SocketContext.Provider

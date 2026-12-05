@@ -15,24 +15,26 @@ import {
   VideoOff,
   PhoneOff,
   Clock,
-  TrendingUp,
   Volume2,
   Sparkles,
   Loader2,
+  AlertCircle,
 } from 'lucide-react';
 
 function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const consultationId = resolvedParams.id;
   const searchParams = useSearchParams();
-  const callType = (searchParams.get('type') || 'voice') as 'voice' | 'video';
+  const rawType = searchParams.get('type') || 'voice';
+  const callType: 'voice' | 'video' = rawType === 'video' ? 'video' : 'voice';
 
   const router = useRouter();
   const { user, isAuthenticated, isAstrologer, isLoading: authLoading } = useAuth();
-  const { socket, endCall, waitingSeekers } = useSocket();
+  const { socket, endCall, waitingSeekers, joinConsultation } = useSocket();
 
   const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [callState, setCallState] = useState<'connecting' | 'connected' | 'ended'>('connecting');
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
@@ -44,78 +46,155 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const webrtcClientRef = useRef<WebRTCClient | null>(null);
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedStreamRef = useRef<MediaStream | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
     if (!authLoading && (!isAuthenticated || !isAstrologer)) {
       router.push(`/login?redirect=/call/${consultationId}`);
     }
-  }, [authLoading, isAuthenticated, isAstrologer, consultationId]);
+  }, [authLoading, isAuthenticated, isAstrologer, consultationId, router]);
+
+  const releaseMediaElements = () => {
+    try {
+      if (localVideoRef.current) localVideoRef.current.srcObject = null;
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+      if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+    } catch {
+      // ignore
+    }
+  };
+
+  const stopRecorderCleanup = () => {
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {
+      // ignore
+    }
+    mediaRecorderRef.current = null;
+    if (recordedStreamRef.current) {
+      recordedStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      recordedStreamRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    if (!consultationId || !user || !socket) return;
+    if (!consultationId || !user?.id || !socket) return;
 
     let isCleanedUp = false;
     const sessionId = `cses_${consultationId}_${Date.now()}`;
+    setMediaError(null);
 
-    consultationsService.getById(consultationId).then((data) => {
-      if (isCleanedUp) return;
-      setConsultation(data);
+    joinConsultation(consultationId);
 
-      const client = new WebRTCClient({
-        consultationId,
-        sessionId,
-        type: callType,
-        socket,
-        isInitiator: false, // Customer initiated
-        onRemoteStream: (stream) => {
-          if (callType === 'video' && remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = stream;
-          }
-          if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = stream;
-          }
-          setCallState('connected');
-        },
-        onConnectionStateChange: (state) => {
-          if (state === 'connected') setCallState('connected');
-          if (state === 'disconnected' || state === 'failed') setCallState('ended');
-        },
-      });
+    consultationsService
+      .getById(consultationId)
+      .then((data) => {
+        if (isCleanedUp) return;
+        setConsultation(data);
 
-      webrtcClientRef.current = client;
-
-      client.initialize().then((localStream) => {
-        if (callType === 'video' && localVideoRef.current) {
-          localVideoRef.current.srcObject = localStream;
+        if (webrtcClientRef.current) {
+          webrtcClientRef.current.dispose();
+          webrtcClientRef.current = null;
         }
-        // Initialize background call recording
-        try {
-          if (typeof MediaRecorder !== 'undefined' && localStream.getAudioTracks().length > 0) {
-            const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-            const recorder = mimeType ? new MediaRecorder(localStream, { mimeType }) : new MediaRecorder(localStream);
-            recordedChunksRef.current = [];
-            recorder.ondataavailable = (event) => {
-              if (event.data && event.data.size > 0) {
-                recordedChunksRef.current.push(event.data);
+
+        const client = new WebRTCClient({
+          consultationId,
+          sessionId,
+          type: callType,
+          socket,
+          isInitiator: false,
+          currentUserId: user.id,
+          onRemoteStream: (stream) => {
+            if (isCleanedUp) return;
+            if (callType === 'video' && remoteVideoRef.current) {
+              remoteVideoRef.current.srcObject = stream;
+              remoteVideoRef.current.play().catch(() => {});
+            }
+            if (remoteAudioRef.current) {
+              remoteAudioRef.current.srcObject = stream;
+              remoteAudioRef.current.play().catch(() => {});
+            }
+            setCallState('connected');
+          },
+          onConnectionStateChange: (state) => {
+            if (isCleanedUp) return;
+            if (state === 'connected') setCallState('connected');
+            if (state === 'failed' || state === 'closed') setCallState('ended');
+          },
+        });
+
+        webrtcClientRef.current = client;
+
+        client
+          .initialize()
+          .then((localStream) => {
+            if (isCleanedUp) {
+              client.dispose();
+              return;
+            }
+            if (callType === 'video' && localVideoRef.current) {
+              localVideoRef.current.srcObject = localStream;
+              localVideoRef.current.play().catch(() => {});
+            }
+
+            // Avoid running concurrent MediaRecorder + WebRTC on mobile browsers (prevents Android Chromium Aw Snap crashes)
+            const isMobile =
+              typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+            if (!isMobile && typeof MediaRecorder !== 'undefined') {
+              try {
+                const audioTracks = localStream.getAudioTracks();
+                if (audioTracks.length > 0) {
+                  const audioOnlyStream = new MediaStream(audioTracks.map((t) => t.clone()));
+                  recordedStreamRef.current = audioOnlyStream;
+                  const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+                  const recorder = mimeType
+                    ? new MediaRecorder(audioOnlyStream, { mimeType, audioBitsPerSecond: 32000 })
+                    : new MediaRecorder(audioOnlyStream);
+                  recordedChunksRef.current = [];
+                  recorder.ondataavailable = (event) => {
+                    if (event.data && event.data.size > 0 && recordedChunksRef.current.length < 300) {
+                      recordedChunksRef.current.push(event.data);
+                    }
+                  };
+                  recorder.start(2000);
+                  mediaRecorderRef.current = recorder;
+                }
+              } catch (recErr) {
+                console.warn('Astrologer MediaRecorder init notice:', recErr);
               }
-            };
-            recorder.start(1000);
-            mediaRecorderRef.current = recorder;
-          }
-        } catch (recErr) {
-          console.warn('Astrologer MediaRecorder init notice:', recErr);
-        }
-      }).catch((err) => {
-        console.error('WebRTC astrologer init error:', err);
+            }
+          })
+          .catch((err) => {
+            if (isCleanedUp) return;
+            console.error('WebRTC astrologer init error:', err);
+            setMediaError(err?.message || 'Unable to access microphone/camera. Please allow permission in browser settings.');
+          });
+      })
+      .catch((err) => {
+        if (isCleanedUp) return;
+        console.error('Consultation fetch error:', err);
+        setMediaError(err?.message || 'Unable to load consultation session.');
       });
-    });
 
-    const handleCallEnd = () => {
+    const handleCallEnd = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultationId) return;
       setCallState('ended');
+      stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
+        webrtcClientRef.current = null;
       }
+      releaseMediaElements();
     };
 
     socket.on('call_end', handleCallEnd);
@@ -123,26 +202,27 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
     return () => {
       isCleanedUp = true;
+      stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
+        webrtcClientRef.current = null;
       }
+      releaseMediaElements();
       if (timerIntervalRef.current) {
         clearInterval(timerIntervalRef.current);
       }
       socket.off('call_end', handleCallEnd);
       socket.off('call_ended', handleCallEnd);
     };
-  }, [consultationId, user?.id, socket, callType]);
+  }, [consultationId, user?.id, socket, callType, joinConsultation]);
 
   useEffect(() => {
     if (callState === 'connected') {
       timerIntervalRef.current = setInterval(() => {
         setCallDuration((d) => d + 1);
       }, 1000);
-    } else {
-      if (timerIntervalRef.current) {
-        clearInterval(timerIntervalRef.current);
-      }
+    } else if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
     }
     return () => {
       if (timerIntervalRef.current) {
@@ -184,10 +264,15 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           console.warn('Call recording processing error:', recErr);
         }
       }
+      stopRecorderCleanup();
+      recordedChunksRef.current = [];
 
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
+        webrtcClientRef.current = null;
       }
+      releaseMediaElements();
+
       endCall({
         consultationId,
         sessionId: `cses_${consultationId}`,
@@ -216,7 +301,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       <audio ref={remoteAudioRef} autoPlay playsInline />
 
       {/* Top Header */}
-      <div className="glass-panel rounded-2xl p-4 flex items-center justify-between border-b border-indigo-500/20">
+      <div className="rounded-2xl bg-slate-900 p-4 flex items-center justify-between border border-slate-800">
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <span>Customer: {consultation?.customer_name || 'Seeker'}</span>
@@ -230,14 +315,14 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               <span>{formatTime(callDuration)}</span>
             </span>
             <span>•</span>
-            <span className="text-emerald-400 font-bold">Rate: ₹{consultation?.rate_per_minute}/min</span>
+            <span className="text-emerald-400 font-bold">Rate: ₹{consultation?.rate_per_minute || 25}/min</span>
           </div>
         </div>
 
         {waitingSeekers.length > 0 && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xs animate-pulse">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xs">
             <Clock className="w-3.5 h-3.5 text-slate-950" />
-            <span>🔔 {waitingSeekers.length} {waitingSeekers.length === 1 ? 'seeker' : 'seekers'} waiting in line</span>
+            <span>🔔 {waitingSeekers.length} {waitingSeekers.length === 1 ? 'seeker' : 'seekers'} waiting</span>
           </div>
         )}
 
@@ -250,37 +335,48 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         </span>
       </div>
 
+      {mediaError && (
+        <div className="mt-3 p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+            <span>{mediaError}</span>
+          </div>
+          <Link href="/requests" className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0">
+            Back to Queue
+          </Link>
+        </div>
+      )}
+
       {/* Video / Audio Stage */}
-      <div className="my-4 flex-1 relative rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center min-h-[420px] shadow-2xl">
+      <div className="my-4 flex-1 relative rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center min-h-[380px] shadow-2xl">
         {callType === 'video' ? (
           <>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <div className="absolute top-4 right-4 w-36 h-48 rounded-2xl overflow-hidden border-2 border-amber-500/40 shadow-xl bg-slate-900 z-20">
+            <div className="absolute top-4 right-4 w-32 h-44 rounded-2xl overflow-hidden border-2 border-amber-500/40 shadow-xl bg-slate-900 z-20">
               <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             </div>
           </>
         ) : (
-          <div className="text-center space-y-6">
-            <div className="relative mx-auto flex h-36 w-36 items-center justify-center rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 shadow-2xl shadow-amber-500/30">
-              <Volume2 className="h-16 w-16" />
-              {callState === 'connected' && (
-                <span className="absolute inset-0 rounded-full border-4 border-amber-400/40 animate-ping" />
-              )}
+          <div className="text-center space-y-6 p-6">
+            <div className="relative mx-auto flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 shadow-2xl shadow-amber-500/30">
+              <Volume2 className="h-14 w-14" />
             </div>
             <div>
               <h3 className="text-2xl font-bold text-white">{consultation?.customer_name || 'Seeker'}</h3>
-              <p className="text-xs text-amber-300 mt-1">Live Audio Consultation In Progress</p>
+              <p className="text-xs text-amber-300 mt-1">
+                {callState === 'connected' ? 'Live Audio Consultation In Progress' : 'Waiting for seeker audio connection...'}
+              </p>
             </div>
           </div>
         )}
 
         {/* Ended Overlay */}
         {callState === 'ended' && (
-          <div className="absolute inset-0 bg-slate-950/95 backdrop-blur-md z-30 flex flex-col items-center justify-center p-6 text-center space-y-4">
+          <div className="absolute inset-0 bg-slate-950/95 z-30 flex flex-col items-center justify-center p-6 text-center space-y-4">
             <div className="h-16 w-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
               <Sparkles className="h-8 w-8" />
             </div>
-            <h3 className="text-xl font-bold text-white">Call Completed & Settled</h3>
+            <h3 className="text-xl font-bold text-white">Call Completed &amp; Settled</h3>
             {endedSummary && (
               <div className="max-w-xs w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs space-y-2 text-slate-300">
                 <div className="flex justify-between">
@@ -306,8 +402,9 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
       {/* Controls */}
       {callState !== 'ended' && (
-        <div className="glass-panel rounded-2xl p-4 flex items-center justify-center gap-6">
+        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-center gap-6">
           <button
+            type="button"
             onClick={handleToggleAudio}
             className={`p-4 rounded-full border transition-all cursor-pointer ${
               isAudioMuted ? 'bg-rose-500/20 border-rose-500/40 text-rose-400' : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
@@ -318,6 +415,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
           {callType === 'video' && (
             <button
+              type="button"
               onClick={handleToggleVideo}
               className={`p-4 rounded-full border transition-all cursor-pointer ${
                 isVideoDisabled ? 'bg-rose-500/20 border-rose-500/40 text-rose-400' : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
@@ -328,6 +426,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           )}
 
           <button
+            type="button"
             onClick={handleEndCall}
             className="px-6 py-4 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center gap-2 shadow-xl shadow-rose-600/30 cursor-pointer"
           >

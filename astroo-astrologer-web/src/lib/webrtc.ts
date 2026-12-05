@@ -4,9 +4,10 @@ import { Socket } from 'socket.io-client';
 export interface WebRTCConnectionOptions {
   consultationId: string;
   sessionId: string;
-  type: 'voice' | 'video';
+  type: 'voice' | 'call' | 'video';
   socket: Socket;
   isInitiator: boolean;
+  currentUserId?: string;
   onRemoteStream: (stream: MediaStream) => void;
   onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
 }
@@ -16,12 +17,28 @@ export class WebRTCClient {
   private localStream: MediaStream | null = null;
   private options: WebRTCConnectionOptions;
   private isDisposed = false;
+  private pendingIceCandidates: RTCIceCandidateInit[] = [];
+  private isSettingRemoteDesc = false;
+
+  // Bound listener refs for clean socket.off() disposal
+  private onOfferHandler: ((data: any) => void) | null = null;
+  private onAnswerHandler: ((data: any) => void) | null = null;
+  private onIceHandler: ((data: any) => void) | null = null;
 
   constructor(options: WebRTCConnectionOptions) {
     this.options = options;
   }
 
+  private isMobileBrowser(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  }
+
   async initialize(): Promise<MediaStream> {
+    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Microphone/camera access requires HTTPS or a supported browser.');
+    }
+
     let iceServers: RTCIceServer[] = [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     ];
@@ -31,15 +48,46 @@ export class WebRTCClient {
         iceServers = res.data.iceServers;
       }
     } catch {
-      // Fallback
+      // Fallback to default STUN
     }
 
+    if (this.isDisposed) {
+      throw new Error('WebRTC client disposed during initialization');
+    }
+
+    const isMobile = this.isMobileBrowser();
+    const isVideo = this.options.type === 'video';
     const constraints: MediaStreamConstraints = {
-      audio: true,
-      video: this.options.type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: isVideo
+        ? isMobile
+          ? { width: { ideal: 480, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 15, max: 24 }, facingMode: 'user' }
+          : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
+        : false,
     };
 
-    this.localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    try {
+      this.localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err) {
+      if (isVideo) {
+        // Fallback to audio-only if camera fails or is busy on mobile
+        this.localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+      } else {
+        throw err;
+      }
+    }
+
+    if (this.isDisposed) {
+      this.stopLocalStream();
+      throw new Error('WebRTC client disposed after getUserMedia');
+    }
 
     this.pc = new RTCPeerConnection({ iceServers });
 
@@ -50,8 +98,11 @@ export class WebRTCClient {
     });
 
     this.pc.ontrack = (event) => {
+      if (this.isDisposed) return;
       if (event.streams && event.streams[0]) {
         this.options.onRemoteStream(event.streams[0]);
+      } else if (event.track) {
+        this.options.onRemoteStream(new MediaStream([event.track]));
       }
     };
 
@@ -66,14 +117,29 @@ export class WebRTCClient {
     };
 
     this.pc.onconnectionstatechange = () => {
-      if (this.pc && this.options.onConnectionStateChange) {
+      if (!this.isDisposed && this.pc && this.options.onConnectionStateChange) {
         this.options.onConnectionStateChange(this.pc.connectionState);
       }
     };
 
+    // Ensure both sides join the Socket.IO consultation room for signaling
+    this.options.socket.emit('join_consultation', {
+      consultationId: this.options.consultationId,
+    });
+
     this.setupSignaling();
 
     if (this.options.isInitiator) {
+      await this.createAndSendOffer();
+    }
+
+    return this.localStream;
+  }
+
+  async createAndSendOffer() {
+    if (this.isDisposed || !this.pc) return;
+    try {
+      if (this.pc.signalingState !== 'stable') return;
       const offer = await this.pc.createOffer();
       await this.pc.setLocalDescription(offer);
       this.options.socket.emit('webrtc_offer', {
@@ -82,24 +148,43 @@ export class WebRTCClient {
         offer,
         sdp: offer,
       });
+    } catch (err) {
+      console.error('[WebRTC] Failed to create/send offer:', err);
     }
+  }
 
-    return this.localStream;
+  private async flushPendingIceCandidates() {
+    if (!this.pc || !this.pc.remoteDescription || this.isDisposed) return;
+    while (this.pendingIceCandidates.length > 0) {
+      const candidate = this.pendingIceCandidates.shift();
+      if (candidate) {
+        try {
+          await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (err) {
+          console.warn('[WebRTC] ICE candidate flush notice:', err);
+        }
+      }
+    }
   }
 
   private setupSignaling() {
-    const { socket, consultationId } = this.options;
+    const { socket, consultationId, currentUserId } = this.options;
 
-    socket.on('webrtc_offer', async (data: any) => {
-      if (this.isDisposed || !this.pc || data.consultationId !== consultationId) return;
-      if (data.from === socket.id) return;
+    this.onOfferHandler = async (data: any) => {
+      if (this.isDisposed || !this.pc || data?.consultationId !== consultationId) return;
+      if (currentUserId && data?.from === currentUserId) return;
 
       try {
         const sdp = data.offer || data.sdp;
-        if (sdp && this.pc.signalingState !== 'stable') {
+        if (!sdp) return;
+        if (this.pc.signalingState !== 'stable' && this.pc.signalingState !== 'have-remote-offer') {
           return;
         }
+        this.isSettingRemoteDesc = true;
         await this.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        this.isSettingRemoteDesc = false;
+        await this.flushPendingIceCandidates();
+
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
 
@@ -110,34 +195,51 @@ export class WebRTCClient {
           sdp: answer,
         });
       } catch (err) {
+        this.isSettingRemoteDesc = false;
         console.error('[WebRTC] Error handling offer:', err);
       }
-    });
+    };
 
-    socket.on('webrtc_answer', async (data: any) => {
-      if (this.isDisposed || !this.pc || data.consultationId !== consultationId) return;
+    this.onAnswerHandler = async (data: any) => {
+      if (this.isDisposed || !this.pc || data?.consultationId !== consultationId) return;
+      if (currentUserId && data?.from === currentUserId) return;
 
       try {
         const sdp = data.answer || data.sdp;
+        if (!sdp) return;
         if (this.pc.signalingState === 'have-local-offer') {
+          this.isSettingRemoteDesc = true;
           await this.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+          this.isSettingRemoteDesc = false;
+          await this.flushPendingIceCandidates();
         }
       } catch (err) {
+        this.isSettingRemoteDesc = false;
         console.error('[WebRTC] Error handling answer:', err);
       }
-    });
+    };
 
-    socket.on('webrtc_ice_candidate', async (data: any) => {
-      if (this.isDisposed || !this.pc || data.consultationId !== consultationId) return;
+    this.onIceHandler = async (data: any) => {
+      if (this.isDisposed || !this.pc || data?.consultationId !== consultationId) return;
+      if (currentUserId && data?.from === currentUserId) return;
 
       try {
-        if (data.candidate) {
-          await this.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+        if (!data?.candidate) return;
+        if (!this.pc.remoteDescription || this.isSettingRemoteDesc) {
+          if (this.pendingIceCandidates.length < 100) {
+            this.pendingIceCandidates.push(data.candidate);
+          }
+          return;
         }
+        await this.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
       } catch (err) {
-        console.error('[WebRTC] Error adding ICE candidate:', err);
+        console.warn('[WebRTC] Error adding ICE candidate:', err);
       }
-    });
+    };
+
+    socket.on('webrtc_offer', this.onOfferHandler);
+    socket.on('webrtc_answer', this.onAnswerHandler);
+    socket.on('webrtc_ice_candidate', this.onIceHandler);
   }
 
   toggleAudio(enabled: boolean) {
@@ -156,14 +258,44 @@ export class WebRTCClient {
     }
   }
 
-  dispose() {
-    this.isDisposed = true;
+  private stopLocalStream() {
     if (this.localStream) {
-      this.localStream.getTracks().forEach((t) => t.stop());
+      this.localStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
       this.localStream = null;
     }
+  }
+
+  dispose() {
+    this.isDisposed = true;
+    this.pendingIceCandidates = [];
+
+    const { socket } = this.options;
+    if (socket) {
+      if (this.onOfferHandler) socket.off('webrtc_offer', this.onOfferHandler);
+      if (this.onAnswerHandler) socket.off('webrtc_answer', this.onAnswerHandler);
+      if (this.onIceHandler) socket.off('webrtc_ice_candidate', this.onIceHandler);
+    }
+    this.onOfferHandler = null;
+    this.onAnswerHandler = null;
+    this.onIceHandler = null;
+
+    this.stopLocalStream();
+
     if (this.pc) {
-      this.pc.close();
+      try {
+        this.pc.ontrack = null;
+        this.pc.onicecandidate = null;
+        this.pc.onconnectionstatechange = null;
+        this.pc.close();
+      } catch {
+        // ignore
+      }
       this.pc = null;
     }
   }

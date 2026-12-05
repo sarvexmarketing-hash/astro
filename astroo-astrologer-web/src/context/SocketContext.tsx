@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { getSocketBaseUrl } from '../lib/api-config';
 import { getToken } from '../lib/api-client';
@@ -89,6 +89,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
         osc.start(audioCtx.currentTime + idx * 0.12);
         osc.stop(audioCtx.currentTime + idx * 0.12 + 0.45);
       });
+      setTimeout(() => {
+        audioCtx.close().catch(() => {});
+      }, 1100);
     } catch {
       // Audio context policy
     }
@@ -111,6 +114,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.6);
+      setTimeout(() => {
+        audioCtx.close().catch(() => {});
+      }, 750);
     } catch {
       // Audio context policy
     }
@@ -246,49 +252,49 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user?.id]);
 
-  const clearIncomingRequest = () => setIncomingRequest(null);
-  const clearIncomingCall = () => setIncomingCall(null);
-  const dismissWaitingSeeker = (consultationId: string) => {
+  const clearIncomingRequest = useCallback(() => setIncomingRequest(null), []);
+  const clearIncomingCall = useCallback(() => setIncomingCall(null), []);
+  const dismissWaitingSeeker = useCallback((consultationId: string) => {
     setWaitingSeekers((prev) => prev.filter((s) => s.consultationId !== consultationId));
-  };
+  }, []);
 
-  const joinConsultation = (consultationId: string) => {
+  const joinConsultation = useCallback((consultationId: string) => {
     if (socketRef.current && consultationId) {
       socketRef.current.emit('join_consultation', { consultationId });
     }
-  };
+  }, []);
 
-  const leaveConsultation = (consultationId: string) => {
+  const leaveConsultation = useCallback((consultationId: string) => {
     if (socketRef.current && consultationId) {
       socketRef.current.emit('leave_consultation', { consultationId });
     }
-  };
+  }, []);
 
-  const sendMessage = (data: any, callback?: (res: any) => void) => {
+  const sendMessage = useCallback((data: any, callback?: (res: any) => void) => {
     if (socketRef.current) {
       socketRef.current.emit('send_message', data, callback);
     }
-  };
+  }, []);
 
-  const acceptCall = (data: { consultationId: string; sessionId: string }) => {
+  const acceptCall = useCallback((data: { consultationId: string; sessionId: string }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_accept', data);
     }
     setIncomingCall(null);
-  };
+  }, []);
 
-  const rejectCall = (data: { consultationId: string; sessionId: string; reason?: string }) => {
+  const rejectCall = useCallback((data: { consultationId: string; sessionId: string; reason?: string }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_reject', data);
     }
     setIncomingCall(null);
-  };
+  }, []);
 
-  const endCall = (data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
+  const endCall = useCallback((data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
     if (socketRef.current) {
       socketRef.current.emit('call_end', data);
     }
-  };
+  }, []);
 
   return (
     <SocketContext.Provider

@@ -14,6 +14,7 @@ const cspHeader = `
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://accounts.google.com;
   font-src 'self' https://fonts.gstatic.com data:;
   img-src 'self' blob: data: https: https://*.razorpay.com https://www.google.com https://www.gstatic.com https://lh3.googleusercontent.com https://*.googleusercontent.com;
+  media-src 'self' blob: data: mediastream: https:;
   frame-src 'self' https://api.razorpay.com https://*.razorpay.com https://www.google.com https://accounts.google.com https://recaptcha.google.com https://*.firebaseapp.com;
   connect-src 'self' https://api.razorpay.com https://*.razorpay.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://accounts.google.com https://*.firebaseio.com https://www.google.com http://localhost:5001 http://127.0.0.1:5001 ws://localhost:5001 ws://127.0.0.1:5001 wss: https:;
   object-src 'none';
