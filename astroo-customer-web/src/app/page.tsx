@@ -148,7 +148,7 @@ export default function HomePage() {
   // Fetch astrologers from backend
   useEffect(() => {
     astrologersService
-      .list({ limit: 12 })
+      .list({ limit: 50 })
       .then((data) => {
         if (data && data.length > 0) setAstrologers(data);
       })

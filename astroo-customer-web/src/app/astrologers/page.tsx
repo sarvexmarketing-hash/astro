@@ -161,6 +161,7 @@ function AstrologersListContent() {
   // State
   const [astrologers, setAstrologers] = useState<Astrologer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeChannel, setActiveChannel] = useState<"chat" | "call" | "all">(
     initialChannel === "call" ? "call" : "chat"
   );
@@ -203,7 +204,7 @@ function AstrologersListContent() {
       // If a newly verified astrologer just came online and isn't in the list yet, refresh
       if (!found && data.isOnline) {
         astrologersService
-          .list(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {})
+          .list({ limit: 500, ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}) })
           .then((list) => {
             if (list && list.length > 0) setAstrologers(list);
           })
@@ -255,23 +256,24 @@ function AstrologersListContent() {
   const loadData = async () => {
     try {
       setIsLoading(true);
+      setLoadError(null);
       const [fetchedAstrologers, w] = await Promise.all([
-        astrologersService.list(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}),
+        astrologersService.list({
+          limit: 500,
+          throwOnError: true,
+          ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}),
+        }),
         walletService.getWallet().catch(() => null),
       ]);
 
-      if (fetchedAstrologers && fetchedAstrologers.length > 0) {
-        setAstrologers(fetchedAstrologers);
-      } else {
-        setAstrologers(FALLBACK_ASTROLOGERS);
-      }
+      setAstrologers(fetchedAstrologers || []);
 
       if (w?.balance !== undefined) {
         setWalletBalance(Number(w.balance));
       }
     } catch (err) {
-      console.warn("Using fallback astrologers:", err);
-      setAstrologers(FALLBACK_ASTROLOGERS);
+      console.warn("Failed to load approved astrologers:", err);
+      setLoadError("Could not connect to server to load approved astrologers. Please tap Retry.");
     } finally {
       setIsLoading(false);
     }
@@ -609,6 +611,20 @@ function AstrologersListContent() {
                 <div className="h-10 bg-amber-50 rounded-xl" />
               </div>
             ))}
+          </div>
+        ) : loadError && filteredAstrologers.length === 0 ? (
+          <div className="bg-white rounded-3xl p-12 text-center border border-[#FDE68A] shadow-xs max-w-md mx-auto space-y-4 my-8">
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-[#FDE68A] mx-auto flex items-center justify-center">
+              <AlertCircle className="w-8 h-8 text-[#D97706]" />
+            </div>
+            <h3 className="text-base font-bold text-[#18181B]">Unable to Load Astrologers</h3>
+            <p className="text-xs text-[#71717A]">{loadError}</p>
+            <button
+              onClick={loadData}
+              className="px-5 py-2.5 rounded-xl bg-[#FDE047] hover:bg-[#FACC15] text-[#78350F] text-xs font-bold transition-all cursor-pointer"
+            >
+              Retry Now
+            </button>
           </div>
         ) : filteredAstrologers.length === 0 ? (
           /* Empty State */

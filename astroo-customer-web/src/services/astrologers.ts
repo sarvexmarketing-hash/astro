@@ -12,26 +12,40 @@ export const astrologersService = {
     is_muhurat_eligible?: boolean;
     limit?: number;
     offset?: number;
+    throwOnError?: boolean;
   }): Promise<Astrologer[]> {
-    try {
-      const searchParams = new URLSearchParams();
-      if (params?.search) searchParams.set('search', params.search);
-      if (params?.specialization) searchParams.set('specialization', params.specialization);
-      if (params?.language) searchParams.set('language', params.language);
-      if (params?.isOnline) searchParams.set('isOnline', 'true');
-      if (params?.service) searchParams.set('service', params.service);
-      if (params?.muhurat) searchParams.set('muhurat', 'true');
-      if (params?.is_muhurat_eligible) searchParams.set('is_muhurat_eligible', 'true');
-      if (params?.limit) searchParams.set('limit', String(params.limit));
-      if (params?.offset) searchParams.set('offset', String(params.offset));
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.specialization) searchParams.set('specialization', params.specialization);
+    if (params?.language) searchParams.set('language', params.language);
+    if (params?.isOnline) searchParams.set('isOnline', 'true');
+    if (params?.service) searchParams.set('service', params.service);
+    if (params?.muhurat) searchParams.set('muhurat', 'true');
+    if (params?.is_muhurat_eligible) searchParams.set('is_muhurat_eligible', 'true');
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    if (params?.offset) searchParams.set('offset', String(params.offset));
 
-      const qs = searchParams.toString();
-      const res = await api.get(`/astrologers${qs ? `?${qs}` : ''}`);
-      return res.data || [];
-    } catch (err) {
-      console.warn('Failed to fetch astrologers:', err);
-      return [];
+    const qs = searchParams.toString();
+    const url = `/astrologers${qs ? `?${qs}` : ''}`;
+
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await api.get(url);
+        return res.data || [];
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+        }
+      }
     }
+
+    console.warn('Failed to fetch astrologers after retries:', lastErr);
+    if (params?.throwOnError) {
+      throw lastErr instanceof Error ? lastErr : new Error('Failed to fetch astrologers');
+    }
+    return [];
   },
 
   async getById(id: string): Promise<Astrologer> {
