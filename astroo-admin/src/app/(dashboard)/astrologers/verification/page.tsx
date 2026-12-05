@@ -565,45 +565,70 @@ export default function AstrologerVerificationPage() {
 
                   {/* Actions */}
                   <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-zinc-100 h-8 w-8 p-0 cursor-pointer">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuLabel>Application Actions</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => handleOpenDetails(app)}>
-                          <Eye className="w-4 h-4 mr-2" />
-                          View Details
-                        </DropdownMenuItem>
-
-                        {app.status !== 'APPROVED' && (
-                          <DropdownMenuItem onClick={() => handleOpenApprove(app)} className="text-emerald-700 font-semibold">
-                            <CheckCircle2 className="w-4 h-4 mr-2 text-emerald-600" />
-                            Approve Application
+                    <div className="flex items-center justify-end gap-1.5">
+                      {app.status !== 'APPROVED' && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleOpenApprove(app)}
+                          className="h-8 px-2.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-xs cursor-pointer"
+                          title="Approve and activate astrologer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Approve
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleOpenDetails(app)}
+                        className="h-8 px-2.5 text-xs font-medium gap-1 cursor-pointer"
+                        title="View candidate details & documents"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        View
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-zinc-100 h-8 w-8 p-0 cursor-pointer">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuLabel>Application Actions</DropdownMenuLabel>
+                          <DropdownMenuItem onClick={() => handleOpenDetails(app)}>
+                            <Eye className="w-4 h-4 mr-2" />
+                            View Details
                           </DropdownMenuItem>
-                        )}
 
-                        {app.status === 'SUBMITTED' && (
-                          <DropdownMenuItem onClick={() => handleMarkUnderReview(app.id)} className="text-blue-700">
-                            <Clock className="w-4 h-4 mr-2 text-blue-600" />
-                            Mark Under Review
+                          {app.status !== 'APPROVED' && (
+                            <DropdownMenuItem onClick={() => handleOpenApprove(app)} className="text-emerald-700 font-semibold">
+                              <CheckCircle2 className="w-4 h-4 mr-2 text-emerald-600" />
+                              Approve Application
+                            </DropdownMenuItem>
+                          )}
+
+                          {app.status === 'SUBMITTED' && (
+                            <DropdownMenuItem onClick={() => handleMarkUnderReview(app.id)} className="text-blue-700">
+                              <Clock className="w-4 h-4 mr-2 text-blue-600" />
+                              Mark Under Review
+                            </DropdownMenuItem>
+                          )}
+
+                          {app.status !== 'REJECTED' && (
+                            <DropdownMenuItem onClick={() => handleOpenReject(app)} className="text-rose-700">
+                              <XCircle className="w-4 h-4 mr-2 text-rose-600" />
+                              Reject Application
+                            </DropdownMenuItem>
+                          )}
+
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => handleOpenEdit(app)}>
+                            <Pencil className="w-4 h-4 mr-2" />
+                            Edit Photo & Details
                           </DropdownMenuItem>
-                        )}
-
-                        {app.status !== 'REJECTED' && (
-                          <DropdownMenuItem onClick={() => handleOpenReject(app)} className="text-rose-700">
-                            <XCircle className="w-4 h-4 mr-2 text-rose-600" />
-                            Reject Application
-                          </DropdownMenuItem>
-                        )}
-
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleOpenEdit(app)}>
-                          <Pencil className="w-4 h-4 mr-2" />
-                          Edit Photo & Details
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
