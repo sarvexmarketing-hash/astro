@@ -113,136 +113,133 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
     joinConsultation(consultationId);
 
+    // Fetch consultation metadata in parallel without blocking WebRTC mic + signaling startup
     consultationsService
       .getById(consultationId)
       .then((data) => {
-        if (isCleanedUp) return;
-        setConsultation(data);
+        if (!isCleanedUp && data) setConsultation(data);
+      })
+      .catch((err) => {
+        console.warn('Consultation metadata fetch notice:', err);
+      });
 
-        if (webrtcClientRef.current) {
-          webrtcClientRef.current.dispose();
-          webrtcClientRef.current = null;
+    if (webrtcClientRef.current) {
+      webrtcClientRef.current.dispose();
+      webrtcClientRef.current = null;
+    }
+
+    const client = new WebRTCClient({
+      consultationId,
+      sessionId,
+      type: callType,
+      socket,
+      isInitiator: false,
+      currentUserId: user.id,
+      onRemoteStream: (stream) => {
+        if (isCleanedUp) return;
+        stream.getAudioTracks().forEach((t) => {
+          t.enabled = true;
+        });
+        if (callType === 'video' && remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = stream;
+          remoteVideoRef.current.muted = false;
+          remoteVideoRef.current.volume = 1.0;
+          remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
+        }
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.srcObject = stream;
+          remoteAudioRef.current.muted = callType === 'video';
+          remoteAudioRef.current.volume = 1.0;
+          remoteAudioRef.current
+            .play()
+            .then(() => setAudioPlayBlocked(false))
+            .catch(() => setAudioPlayBlocked(true));
+        }
+      },
+      onIceConnectionStateChange: (ice) => {
+        if (isCleanedUp) return;
+        setIceStatus(ice);
+        if (ice === 'connected' || ice === 'completed') {
+          setCallState('connected');
+          unlockRemoteAudio();
+        } else if (ice === 'failed') {
+          setMediaError('Voice connection could not reach seeker (network NAT blocked direct audio). Tap Retry or check network.');
+        }
+      },
+      onConnectionStateChange: (state) => {
+        if (isCleanedUp) return;
+        if (state === 'connected') {
+          setCallState('connected');
+          unlockRemoteAudio();
+        }
+        if (state === 'closed') setCallState('ended');
+      },
+    });
+
+    webrtcClientRef.current = client;
+
+    client
+      .initialize()
+      .then((localStream) => {
+        if (isCleanedUp) {
+          client.dispose();
+          return;
+        }
+        // Now that WebRTC client & webrtc_offer listener are active and joined,
+        // signal readiness so caller can immediately send/resend the WebRTC offer.
+        socket.emit('join_consultation', { consultationId });
+        socket.emit('call_accept', { consultationId, sessionId });
+        socket.emit('call_ready', { consultationId, sessionId });
+
+        // Fast 800ms readiness heartbeat until SDP offer arrives
+        readyPingTimer = setInterval(() => {
+          if (isCleanedUp || !webrtcClientRef.current) return;
+          if (webrtcClientRef.current.hasRemoteDescription()) {
+            if (readyPingTimer) clearInterval(readyPingTimer);
+            readyPingTimer = null;
+            return;
+          }
+          socket.emit('join_consultation', { consultationId });
+          socket.emit('call_ready', { consultationId, sessionId });
+        }, 800);
+
+        if (callType === 'video' && localVideoRef.current) {
+          localVideoRef.current.srcObject = localStream;
+          localVideoRef.current.play().catch(() => {});
         }
 
-        const client = new WebRTCClient({
-          consultationId,
-          sessionId,
-          type: callType,
-          socket,
-          isInitiator: false,
-          currentUserId: user.id,
-          onRemoteStream: (stream) => {
-            if (isCleanedUp) return;
-            stream.getAudioTracks().forEach((t) => {
-              t.enabled = true;
-            });
-            if (callType === 'video' && remoteVideoRef.current) {
-              remoteVideoRef.current.srcObject = stream;
-              remoteVideoRef.current.muted = false;
-              remoteVideoRef.current.volume = 1.0;
-              remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
-            }
-            if (remoteAudioRef.current) {
-              remoteAudioRef.current.srcObject = stream;
-              remoteAudioRef.current.muted = callType === 'video';
-              remoteAudioRef.current.volume = 1.0;
-              remoteAudioRef.current
-                .play()
-                .then(() => setAudioPlayBlocked(false))
-                .catch(() => setAudioPlayBlocked(true));
-            }
-          },
-          onIceConnectionStateChange: (ice) => {
-            if (isCleanedUp) return;
-            setIceStatus(ice);
-            if (ice === 'connected' || ice === 'completed') {
-              setCallState('connected');
-              unlockRemoteAudio();
-            } else if (ice === 'failed') {
-              setMediaError('Voice connection could not reach seeker (network NAT blocked direct audio). Tap Retry or check network.');
-            }
-          },
-          onConnectionStateChange: (state) => {
-            if (isCleanedUp) return;
-            if (state === 'connected') {
-              setCallState('connected');
-              unlockRemoteAudio();
-            }
-            if (state === 'closed') setCallState('ended');
-          },
-        });
+        // Avoid running concurrent MediaRecorder + WebRTC on mobile browsers (prevents Android Chromium Aw Snap crashes)
+        const isMobile =
+          typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-        webrtcClientRef.current = client;
-
-        client
-          .initialize()
-          .then((localStream) => {
-            if (isCleanedUp) {
-              client.dispose();
-              return;
-            }
-            // Now that WebRTC client & webrtc_offer listener are active and joined,
-            // signal readiness so caller can immediately send/resend the WebRTC offer.
-            socket.emit('join_consultation', { consultationId });
-            socket.emit('call_accept', { consultationId, sessionId });
-            socket.emit('call_ready', { consultationId, sessionId });
-
-            // Repeat readiness beacon every 2s until SDP offer arrives so slow mobile mic prompts
-            // or socket reconnects never leave the astrologer stuck waiting.
-            readyPingTimer = setInterval(() => {
-              if (isCleanedUp || !webrtcClientRef.current) return;
-              if (webrtcClientRef.current.hasRemoteDescription()) {
-                if (readyPingTimer) clearInterval(readyPingTimer);
-                readyPingTimer = null;
-                return;
-              }
-              socket.emit('join_consultation', { consultationId });
-              socket.emit('call_ready', { consultationId, sessionId });
-            }, 2000);
-
-            if (callType === 'video' && localVideoRef.current) {
-              localVideoRef.current.srcObject = localStream;
-              localVideoRef.current.play().catch(() => {});
-            }
-
-            // Avoid running concurrent MediaRecorder + WebRTC on mobile browsers (prevents Android Chromium Aw Snap crashes)
-            const isMobile =
-              typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-
-            if (!isMobile && typeof MediaRecorder !== 'undefined') {
-              try {
-                const audioTracks = localStream.getAudioTracks();
-                if (audioTracks.length > 0) {
-                  const audioOnlyStream = new MediaStream(audioTracks.map((t) => t.clone()));
-                  recordedStreamRef.current = audioOnlyStream;
-                  const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-                  const recorder = mimeType
-                    ? new MediaRecorder(audioOnlyStream, { mimeType, audioBitsPerSecond: 32000 })
-                    : new MediaRecorder(audioOnlyStream);
-                  recordedChunksRef.current = [];
-                  recorder.ondataavailable = (event) => {
-                    if (event.data && event.data.size > 0 && recordedChunksRef.current.length < 300) {
-                      recordedChunksRef.current.push(event.data);
-                    }
-                  };
-                  recorder.start(2000);
-                  mediaRecorderRef.current = recorder;
+        if (!isMobile && typeof MediaRecorder !== 'undefined') {
+          try {
+            const audioTracks = localStream.getAudioTracks();
+            if (audioTracks.length > 0) {
+              const audioOnlyStream = new MediaStream(audioTracks.map((t) => t.clone()));
+              recordedStreamRef.current = audioOnlyStream;
+              const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+              const recorder = mimeType
+                ? new MediaRecorder(audioOnlyStream, { mimeType, audioBitsPerSecond: 32000 })
+                : new MediaRecorder(audioOnlyStream);
+              recordedChunksRef.current = [];
+              recorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0 && recordedChunksRef.current.length < 300) {
+                  recordedChunksRef.current.push(event.data);
                 }
-              } catch (recErr) {
-                console.warn('Astrologer MediaRecorder init notice:', recErr);
-              }
+              };
+              recorder.start(2000);
+              mediaRecorderRef.current = recorder;
             }
-          })
-          .catch((err) => {
-            if (isCleanedUp) return;
-            console.error('WebRTC astrologer init error:', err);
-            setMediaError(err?.message || 'Unable to access microphone/camera. Please allow permission in browser settings.');
-          });
+          } catch (recErr) {
+            console.warn('Astrologer MediaRecorder init notice:', recErr);
+          }
+        }
       })
       .catch((err) => {
         if (isCleanedUp) return;
-        console.error('Consultation fetch error:', err);
-        setMediaError(err?.message || 'Unable to load consultation session.');
+        console.error('WebRTC astrologer init error:', err);
+        setMediaError(err?.message || 'Unable to access microphone/camera. Please allow permission in browser settings.');
       });
 
     const handleCallEnd = (payload: any) => {

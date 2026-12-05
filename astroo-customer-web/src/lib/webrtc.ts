@@ -13,6 +13,39 @@ export interface WebRTCConnectionOptions {
   onIceConnectionStateChange?: (state: RTCIceConnectionState) => void;
 }
 
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  {
+    urls: [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+      'stun:stun2.l.google.com:19302',
+      'stun:stun.cloudflare.com:3478',
+    ],
+  },
+];
+
+let cachedIceServers: { servers: RTCIceServer[]; fetchedAt: number } | null = null;
+const ICE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function getIceServersFast(): Promise<RTCIceServer[]> {
+  if (cachedIceServers && Date.now() - cachedIceServers.fetchedAt < ICE_CACHE_TTL_MS) {
+    return cachedIceServers.servers;
+  }
+  try {
+    const res = await Promise.race([
+      api.get('/calls/ice-servers'),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
+    ]);
+    if (res && (res as any).data?.iceServers?.length) {
+      cachedIceServers = { servers: (res as any).data.iceServers, fetchedAt: Date.now() };
+      return cachedIceServers.servers;
+    }
+  } catch {
+    // Fallback to STUN
+  }
+  return DEFAULT_ICE_SERVERS;
+}
+
 export class WebRTCClient {
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
@@ -41,29 +74,6 @@ export class WebRTCClient {
       throw new Error('Microphone/camera access requires HTTPS or a supported browser.');
     }
 
-    let iceServers: RTCIceServer[] = [
-      {
-        urls: [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-          'stun:stun2.l.google.com:19302',
-          'stun:stun.cloudflare.com:3478',
-        ],
-      },
-    ];
-    try {
-      const res = await api.get('/calls/ice-servers');
-      if (res.data?.iceServers?.length) {
-        iceServers = res.data.iceServers;
-      }
-    } catch {
-      // Fallback to Google STUN
-    }
-
-    if (this.isDisposed) {
-      throw new Error('WebRTC client disposed during initialization');
-    }
-
     const isMobile = this.isMobileBrowser();
     const isVideo = this.options.type === 'video';
     const constraints: MediaStreamConstraints = {
@@ -79,18 +89,19 @@ export class WebRTCClient {
         : false,
     };
 
-    try {
-      this.localStream = await navigator.mediaDevices.getUserMedia(constraints);
-    } catch (err) {
+    const getMediaPromise = navigator.mediaDevices.getUserMedia(constraints).catch((err) => {
       if (isVideo) {
-        this.localStream = await navigator.mediaDevices.getUserMedia({
+        return navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         });
-      } else {
-        throw err;
       }
-    }
+      throw err;
+    });
+
+    // Run ICE server lookup in parallel with microphone/camera permission capture
+    const [iceServers, localStream] = await Promise.all([getIceServersFast(), getMediaPromise]);
+    this.localStream = localStream;
 
     if (this.isDisposed) {
       this.stopLocalStream();
@@ -101,7 +112,7 @@ export class WebRTCClient {
       t.enabled = true;
     });
 
-    this.pc = new RTCPeerConnection({ iceServers });
+    this.pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 4 });
     this.remoteStream = new MediaStream();
 
     this.localStream.getTracks().forEach((track) => {

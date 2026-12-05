@@ -124,22 +124,24 @@ function CallScreenContent({ targetId }: { targetId: string }) {
               astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
             }
           } else {
-            // targetId may be astrologerId (normal) or a consultationId fallback
-            try {
-              astro = await astrologersService.getById(targetId);
-            } catch {
-              astro = null;
-            }
+            // Run astrologer lookup and consultation creation in parallel to minimize startup delay
+            const [fetchedAstro, requestedCons] = await Promise.all([
+              astrologersService.getById(targetId).catch(() => null),
+              consultationsService
+                .request({
+                  astrologer_id: targetId,
+                  type: isVideo ? "video" : "call",
+                })
+                .catch(() => null),
+            ]);
             if (isCleanedUp) return;
 
-            if (astro) {
-              cons = await consultationsService.request({
-                astrologer_id: astro.id,
-                type: isVideo ? "video" : "call",
-              });
+            astro = fetchedAstro;
+            if (requestedCons?.id) {
+              cons = requestedCons;
             } else {
               cons = await consultationsService.getById(targetId);
-              if (cons?.astrologer_id) {
+              if (cons?.astrologer_id && !astro) {
                 astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
               }
             }
@@ -173,7 +175,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           sessionId,
           type: callType,
           socket,
-          isInitiator: false,
+          isInitiator: !isIncoming,
           currentUserId: user?.id,
           onRemoteStream: (stream) => {
             if (isCleanedUp) return;
@@ -263,7 +265,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 // ignore transient poll errors
               }
             }
-          }, 2500);
+          }, 1200);
         }
 
         if (isVideo && localVideoRef.current) {

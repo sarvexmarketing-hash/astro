@@ -88,15 +88,12 @@ export default function GlobalCallListener() {
               </button>
 
               <button
-                onClick={async () => {
+                onClick={() => {
                   const targetConsId = incomingCall.consultationId;
                   const targetSessionId = incomingCall.sessionId;
                   const targetType = incomingCall.type;
-                  try {
-                    await consultationsService.accept(targetConsId);
-                  } catch {
-                    // Consultation may already be ACTIVE
-                  }
+                  // Navigate immediately while accepting in the background for instant call setup
+                  consultationsService.accept(targetConsId).catch(() => {});
                   acceptCall({ consultationId: targetConsId, sessionId: targetSessionId });
                   router.push(`/call/${targetConsId}?type=${targetType}`);
                 }}
