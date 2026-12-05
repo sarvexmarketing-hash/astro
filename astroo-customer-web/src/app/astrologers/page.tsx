@@ -191,13 +191,24 @@ function AstrologersListContent() {
     if (!socket) return;
 
     const handlePresenceChanged = (data: { astrologerId: string; isOnline: boolean }) => {
-      setAstrologers((prev) =>
-        prev.map((astro) =>
+      let found = false;
+      setAstrologers((prev) => {
+        found = prev.some((astro) => astro.id === data.astrologerId);
+        return prev.map((astro) =>
           astro.id === data.astrologerId
             ? { ...astro, is_online: Boolean(data.isOnline) }
             : astro
-        )
-      );
+        );
+      });
+      // If a newly verified astrologer just came online and isn't in the list yet, refresh
+      if (!found && data.isOnline) {
+        astrologersService
+          .list(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {})
+          .then((list) => {
+            if (list && list.length > 0) setAstrologers(list);
+          })
+          .catch(() => {});
+      }
     };
 
     const handleStatusChanged = (data: {
