@@ -5,9 +5,9 @@ export interface AgreementClause {
 }
 
 export const ASTROWAVE_AGREEMENT_HEADER = {
-  title: "ASTROWAVE ASTROLOGER PARTNER AGREEMENT",
-  subtitle: "జ్యోతిష్య భాగస్వామ్య ఒప్పందం & నియమ నిబంధనలు",
-  introPrefix: "నుండి AstroWave జ్యోతిష్య భాగస్వామిగా చేరుతూ, క్రింది నియమ నిబంధనలను అంగీకరిస్తున్నాను:",
+  title: "ASTROWAVE ASTROLOGER ONBOARDING RULES AND REGULATIONS",
+  subtitle: "ఆన్‌బోర్డింగ్ నియమ నిబంధనలు & ఒప్పందం",
+  introPrefix: "నుండి AstroWave లో జ్యోతిష్యుడిగా ఆన్‌బోర్డ్ అవుతూ, క్రింది నియమ నిబంధనలను అంగీకరిస్తున్నాను:",
   declarationText:
     "పై నియమ నిబంధనలను చదివి, అర్థం చేసుకొని, స్వచ్ఛందంగా అంగీకరిస్తున్నాను. AstroWave నిబంధనలను ఎల్లప్పుడూ తప్పనిసరిగా పాటిస్తాను.",
   agreedPaymentNote: "Admin ద్వారా నిర్ణయించబడిన రేటు (₹ / నిమిషం)",

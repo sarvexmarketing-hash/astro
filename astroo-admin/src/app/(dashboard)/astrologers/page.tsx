@@ -1251,13 +1251,13 @@ export default function AstrologersPage() {
                 </div>
               </div>
 
-              {/* Partner Agreement Status */}
+              {/* Onboarding Rules & Regulations Status */}
               {selectedAstrologer.agreementAccepted && (
                 <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-lg text-xs space-y-1.5">
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-emerald-950 flex items-center gap-1.5">
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-                      Signed Partner Agreement
+                      Signed Onboarding Rules &amp; Regulations
                     </h4>
                     <Badge className="bg-emerald-600 text-white text-[10px]">Accepted</Badge>
                   </div>

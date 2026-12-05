@@ -915,11 +915,11 @@ export default function AstrologerVerificationPage() {
                 </div>
               </div>
 
-              {/* Section 6: Signed Partner Agreement */}
+              {/* Section 6: Signed Onboarding Rules & Regulations */}
               <div className="p-4 rounded-xl border bg-emerald-50/40 border-emerald-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-xs text-emerald-950 uppercase tracking-wider">
-                    6. AstroWave Partner Agreement Acceptance
+                    6. AstroWave Onboarding Rules &amp; Regulations Acceptance
                   </h3>
                   {selectedApp.agreement_accepted ? (
                     <Badge className="bg-emerald-600 text-white text-[10px]">Signed &amp; Accepted</Badge>

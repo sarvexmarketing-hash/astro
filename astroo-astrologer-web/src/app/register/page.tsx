@@ -377,19 +377,19 @@ export default function AstrologerRegisterPage() {
     }
 
     if (!agreementPlace.trim()) {
-      setErrorMessage("Please enter your Place in the Astrologer Partner Agreement declaration");
+      setErrorMessage("Please enter your Place in the Onboarding Rules and Regulations declaration");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
     if (!agreementSignature.trim()) {
-      setErrorMessage("Please enter your Astrologer Signature to sign the Partner Agreement");
+      setErrorMessage("Please enter your Astrologer Signature to accept the Onboarding Rules and Regulations");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
     if (!isConfirmed) {
-      setErrorMessage("You must read and accept the AstroWave Astrologer Partner Agreement before submitting");
+      setErrorMessage("You must read and accept the AstroWave Onboarding Rules and Regulations before submitting");
       return;
     }
 
@@ -1319,7 +1319,7 @@ export default function AstrologerRegisterPage() {
           </div>
 
           {/* ===================================================================== */}
-          {/* 7. ASTROWAVE ASTROLOGER PARTNER AGREEMENT (MANDATORY)                 */}
+          {/* 7. ASTROWAVE ASTROLOGER ONBOARDING RULES AND REGULATIONS (MANDATORY)  */}
           {/* ===================================================================== */}
           <div className="bg-white rounded-3xl border-2 border-amber-300 p-6 sm:p-8 shadow-sm space-y-5">
             <div className="flex items-center gap-3 pb-3 border-b border-[#FDE68A]">
@@ -1469,7 +1469,7 @@ export default function AstrologerRegisterPage() {
                   required
                 />
                 <span className="text-xs text-zinc-800 leading-snug">
-                  <strong>I accept the AstroWave Astrologer Partner Agreement &amp; confirm that all details, Aadhaar, PAN, documents, and bank details submitted are accurate.</strong>
+                  <strong>I accept the AstroWave Onboarding Rules and Regulations &amp; confirm that all details, Aadhaar, PAN, documents, and bank details submitted are accurate.</strong>
                 </span>
               </label>
             </div>
