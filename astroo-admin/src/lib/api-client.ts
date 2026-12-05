@@ -10,23 +10,27 @@ export class ApiError extends Error {
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
-  const local = localStorage.getItem('astro_access_token') || sessionStorage.getItem('astro_access_token');
+  const local =
+    localStorage.getItem('astro_admin_token') ||
+    sessionStorage.getItem('astro_admin_token') ||
+    localStorage.getItem('astro_access_token') ||
+    sessionStorage.getItem('astro_access_token');
   if (local) return local;
-  const match = document.cookie.match(/(^|;)\s*astro_access_token\s*=\s*([^;]+)/);
+  const match = document.cookie.match(/(^|;)\s*(?:astro_admin_token|astro_access_token)\s*=\s*([^;]+)/);
   return match ? decodeURIComponent(match[2]) : null;
 }
 
 export function setToken(token: string): void {
   if (typeof window !== 'undefined') {
-    localStorage.setItem('astro_access_token', token);
-    document.cookie = `astro_access_token=${token}; path=/; max-age=86400; SameSite=Lax`;
+    localStorage.setItem('astro_admin_token', token);
+    document.cookie = `astro_admin_token=${token}; path=/; max-age=86400; SameSite=Lax`;
   }
 }
 
 export function clearToken(): void {
   if (typeof window !== 'undefined') {
-    localStorage.removeItem('astro_access_token');
-    document.cookie = `astro_access_token=; path=/; max-age=0; SameSite=Lax`;
+    localStorage.removeItem('astro_admin_token');
+    document.cookie = `astro_admin_token=; path=/; max-age=0; SameSite=Lax`;
   }
 }
 

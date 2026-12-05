@@ -108,6 +108,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     if (!targetId || !socket) return;
 
     let isCleanedUp = false;
+    let syncTimer: ReturnType<typeof setInterval> | null = null;
     setCallError(null);
 
     const bootstrapCall = async () => {
@@ -233,6 +234,38 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           await client.createAndSendOffer(true);
         }
 
+        // Periodic fallback sync while waiting for answer (handles missed socket alerts or reconnects)
+        if (!isIncoming) {
+          syncTimer = setInterval(async () => {
+            if (isCleanedUp || !webrtcClientRef.current) return;
+            if (webrtcClientRef.current.hasRemoteDescription()) {
+              if (syncTimer) clearInterval(syncTimer);
+              syncTimer = null;
+              return;
+            }
+            socket.emit("join_consultation", { consultationId: cons.id });
+            if (peerReadyRef.current) {
+              await webrtcClientRef.current.createAndSendOffer(true);
+            } else {
+              try {
+                const latest = await consultationsService.getById(cons.id);
+                if (isCleanedUp) return;
+                if (latest?.state === "ACTIVE") {
+                  peerReadyRef.current = true;
+                  setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
+                  await webrtcClientRef.current?.createAndSendOffer(true);
+                } else if (latest?.state === "ENDED" || latest?.state === "CANCELLED") {
+                  setCallState("Ended");
+                  if (syncTimer) clearInterval(syncTimer);
+                  syncTimer = null;
+                }
+              } catch {
+                // ignore transient poll errors
+              }
+            }
+          }, 2500);
+        }
+
         if (isVideo && localVideoRef.current) {
           localVideoRef.current.srcObject = localStream;
           localVideoRef.current.play().catch(() => {});
@@ -295,6 +328,13 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       releaseMediaElements();
     };
 
+    const handleSocketReconnect = () => {
+      if (activeConsultationIdRef.current) {
+        joinConsultation(activeConsultationIdRef.current);
+      }
+    };
+
+    socket.on("connect", handleSocketReconnect);
     socket.on("call_accept", handlePeerAccepted);
     socket.on("call_accepted", handlePeerAccepted);
     socket.on("call_ready", handlePeerAccepted);
@@ -307,12 +347,14 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     return () => {
       isCleanedUp = true;
       peerReadyRef.current = false;
+      if (syncTimer) clearInterval(syncTimer);
       stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
         webrtcClientRef.current = null;
       }
       releaseMediaElements();
+      socket.off("connect", handleSocketReconnect);
       socket.off("call_accept", handlePeerAccepted);
       socket.off("call_accepted", handlePeerAccepted);
       socket.off("call_ready", handlePeerAccepted);

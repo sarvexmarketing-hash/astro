@@ -301,6 +301,10 @@ export class WebRTCClient {
     socket.on('webrtc_ice_candidate', this.onIceHandler);
   }
 
+  hasRemoteDescription(): boolean {
+    return Boolean(this.pc?.remoteDescription);
+  }
+
   toggleAudio(enabled: boolean) {
     if (this.localStream) {
       this.localStream.getAudioTracks().forEach((track) => {

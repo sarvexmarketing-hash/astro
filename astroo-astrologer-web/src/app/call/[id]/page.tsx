@@ -107,6 +107,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
     if (!consultationId || !user?.id || !socket) return;
 
     let isCleanedUp = false;
+    let readyPingTimer: ReturnType<typeof setInterval> | null = null;
     const sessionId = `cses_${consultationId}_${Date.now()}`;
     setMediaError(null);
 
@@ -186,6 +187,19 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             socket.emit('call_accept', { consultationId, sessionId });
             socket.emit('call_ready', { consultationId, sessionId });
 
+            // Repeat readiness beacon every 2s until SDP offer arrives so slow mobile mic prompts
+            // or socket reconnects never leave the astrologer stuck waiting.
+            readyPingTimer = setInterval(() => {
+              if (isCleanedUp || !webrtcClientRef.current) return;
+              if (webrtcClientRef.current.hasRemoteDescription()) {
+                if (readyPingTimer) clearInterval(readyPingTimer);
+                readyPingTimer = null;
+                return;
+              }
+              socket.emit('join_consultation', { consultationId });
+              socket.emit('call_ready', { consultationId, sessionId });
+            }, 2000);
+
             if (callType === 'video' && localVideoRef.current) {
               localVideoRef.current.srcObject = localStream;
               localVideoRef.current.play().catch(() => {});
@@ -242,11 +256,18 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       releaseMediaElements();
     };
 
+    const handleSocketReconnect = () => {
+      joinConsultation(consultationId);
+      socket.emit('call_ready', { consultationId, sessionId });
+    };
+
+    socket.on('connect', handleSocketReconnect);
     socket.on('call_end', handleCallEnd);
     socket.on('call_ended', handleCallEnd);
 
     return () => {
       isCleanedUp = true;
+      if (readyPingTimer) clearInterval(readyPingTimer);
       stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
@@ -256,6 +277,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       if (timerIntervalRef.current) {
         clearInterval(timerIntervalRef.current);
       }
+      socket.off('connect', handleSocketReconnect);
       socket.off('call_end', handleCallEnd);
       socket.off('call_ended', handleCallEnd);
     };

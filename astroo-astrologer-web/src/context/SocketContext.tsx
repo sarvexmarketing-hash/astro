@@ -139,8 +139,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     socketInstance.on('connect', () => {
       setIsConnected(true);
-      if (token) {
-        socketInstance.emit('reauthenticate', { token });
+      const liveToken = getToken();
+      if (liveToken) {
+        socketInstance.emit('reauthenticate', { token: liveToken });
       }
     });
 
