@@ -140,7 +140,7 @@ const DEFAULT_MISSED_CALLS: RecentHistoryItem[] = [
 
 export default function AstrologerDashboard() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isVerifiedAstrologer } = useAuth();
   const { socket, isConnected } = useSocket();
 
   const [profile, setProfile] = useState<AstrologerProfile | null>(null);
@@ -388,12 +388,19 @@ export default function AstrologerDashboard() {
             <div className="flex-1 min-w-0">
               <span className="text-xs text-[#71717A] block leading-tight font-medium">Welcome,</span>
               <h2 className="text-lg font-black text-[#18181B] truncate leading-tight mt-0.5">
-                {user?.fullName || profile?.display_name || "Astrologer"}
+                {user?.astrologerProfile?.display_name || profile?.display_name || user?.fullName || "Astrologer"}
               </h2>
-              <div className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-md bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold">
-                <span>✓</span>
-                <span>Verified Astrologer</span>
-              </div>
+              {isVerifiedAstrologer ? (
+                <div className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-md bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold">
+                  <span>✓</span>
+                  <span>Verified Astrologer</span>
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold">
+                  <span>⏳</span>
+                  <span>Pending Verification</span>
+                </div>
+              )}
             </div>
           </div>
 

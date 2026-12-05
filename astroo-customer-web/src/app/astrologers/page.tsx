@@ -310,10 +310,11 @@ function AstrologersListContent() {
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
           const name = (astro.display_name || "").toLowerCase();
+          const fullName = ((astro as any).full_name || "").toLowerCase();
           const bio = (astro.bio || "").toLowerCase();
           const specs = (astro.specializations || []).join(" ").toLowerCase();
           const langs = (astro.languages || []).join(" ").toLowerCase();
-          if (!name.includes(q) && !bio.includes(q) && !specs.includes(q) && !langs.includes(q)) {
+          if (!name.includes(q) && !fullName.includes(q) && !bio.includes(q) && !specs.includes(q) && !langs.includes(q)) {
             return false;
           }
         }
@@ -327,7 +328,7 @@ function AstrologersListContent() {
         if (sortBy === "price_desc") return (b.per_minute_rate || 0) - (a.per_minute_rate || 0);
         return 0;
       });
-  }, [astrologers, onlyOnline, selectedCategory, searchQuery, sortBy, isMuhuratView]);
+  }, [astrologers, onlyOnline, activeChannel, selectedCategory, searchQuery, sortBy, isMuhuratView]);
 
   // Handle Starting Chat Consultation
   const handleStartChat = (astro: Astrologer) => {
