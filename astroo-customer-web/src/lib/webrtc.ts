@@ -10,11 +10,13 @@ export interface WebRTCConnectionOptions {
   currentUserId?: string;
   onRemoteStream: (stream: MediaStream) => void;
   onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
+  onIceConnectionStateChange?: (state: RTCIceConnectionState) => void;
 }
 
 export class WebRTCClient {
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
+  private remoteStream: MediaStream | null = null;
   private options: WebRTCConnectionOptions;
   private isDisposed = false;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
@@ -95,7 +97,12 @@ export class WebRTCClient {
       throw new Error('WebRTC client disposed after getUserMedia');
     }
 
+    this.localStream.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
+
     this.pc = new RTCPeerConnection({ iceServers });
+    this.remoteStream = new MediaStream();
 
     this.localStream.getTracks().forEach((track) => {
       if (this.pc && this.localStream) {
@@ -105,11 +112,22 @@ export class WebRTCClient {
 
     this.pc.ontrack = (event) => {
       if (this.isDisposed) return;
-      if (event.streams && event.streams[0]) {
-        this.options.onRemoteStream(event.streams[0]);
-      } else if (event.track) {
-        this.options.onRemoteStream(new MediaStream([event.track]));
+      if (!this.remoteStream) {
+        this.remoteStream = new MediaStream();
       }
+      const incomingStream = event.streams && event.streams[0];
+      if (incomingStream) {
+        incomingStream.getTracks().forEach((t) => {
+          if (this.remoteStream && !this.remoteStream.getTracks().some((existing) => existing.id === t.id)) {
+            this.remoteStream.addTrack(t);
+          }
+        });
+      } else if (event.track) {
+        if (!this.remoteStream.getTracks().some((existing) => existing.id === event.track.id)) {
+          this.remoteStream.addTrack(event.track);
+        }
+      }
+      this.options.onRemoteStream(this.remoteStream);
     };
 
     this.pc.onicecandidate = (event) => {
@@ -119,6 +137,23 @@ export class WebRTCClient {
           sessionId: this.options.sessionId,
           candidate: event.candidate,
         });
+      }
+    };
+
+    this.pc.oniceconnectionstatechange = () => {
+      if (!this.isDisposed && this.pc) {
+        const iceState = this.pc.iceConnectionState;
+        if (iceState === 'failed' && !this.hasRestartedIce) {
+          this.hasRestartedIce = true;
+          try {
+            this.pc.restartIce();
+          } catch {
+            // ignore
+          }
+        }
+        if (this.options.onIceConnectionStateChange) {
+          this.options.onIceConnectionStateChange(iceState);
+        }
       }
     };
 
@@ -310,11 +345,13 @@ export class WebRTCClient {
     this.onIceHandler = null;
 
     this.stopLocalStream();
+    this.remoteStream = null;
 
     if (this.pc) {
       try {
         this.pc.ontrack = null;
         this.pc.onicecandidate = null;
+        this.pc.oniceconnectionstatechange = null;
         this.pc.onconnectionstatechange = null;
         this.pc.close();
       } catch {

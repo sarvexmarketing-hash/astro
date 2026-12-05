@@ -41,6 +41,8 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(isVideo);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
+  const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
+  const [iceStatus, setIceStatus] = useState<string>("new");
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -51,6 +53,22 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const recordedChunksRef = useRef<Blob[]>([]);
   const activeConsultationIdRef = useRef<string | null>(null);
   const peerReadyRef = useRef<boolean>(false);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+
+  const unlockRemoteAudio = () => {
+    const audioEl = remoteAudioRef.current;
+    const videoEl = remoteVideoRef.current;
+    if (isVideo && videoEl) {
+      videoEl.muted = !isSpeakerOn;
+      videoEl.volume = 1.0;
+      videoEl.play().then(() => setAudioPlayBlocked(false)).catch(() => {});
+    }
+    if (audioEl) {
+      audioEl.muted = isVideo ? true : !isSpeakerOn;
+      audioEl.volume = 1.0;
+      audioEl.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
+    }
+  };
 
   const ratePerMin = (astrologer?.call_per_minute_rate || consultation?.rate_per_minute || astrologer?.per_minute_rate || 25) + (isVideo ? 10 : 0);
   const astrologerName = astrologer?.display_name || consultation?.astrologer_name || "Astrologer";
@@ -158,20 +176,44 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           currentUserId: user?.id,
           onRemoteStream: (stream) => {
             if (isCleanedUp) return;
+            remoteStreamRef.current = stream;
+            stream.getAudioTracks().forEach((t) => {
+              t.enabled = true;
+            });
             if (isVideo && remoteVideoRef.current) {
               remoteVideoRef.current.srcObject = stream;
-              remoteVideoRef.current.play().catch(() => {});
+              remoteVideoRef.current.muted = !isSpeakerOn;
+              remoteVideoRef.current.volume = 1.0;
+              remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
             }
             if (remoteAudioRef.current) {
               remoteAudioRef.current.srcObject = stream;
-              remoteAudioRef.current.muted = !isSpeakerOn;
-              remoteAudioRef.current.play().catch(() => {});
+              remoteAudioRef.current.muted = isVideo ? true : !isSpeakerOn;
+              remoteAudioRef.current.volume = 1.0;
+              remoteAudioRef.current
+                .play()
+                .then(() => setAudioPlayBlocked(false))
+                .catch(() => setAudioPlayBlocked(true));
             }
-            setCallState("Connected");
+          },
+          onIceConnectionStateChange: (ice) => {
+            if (isCleanedUp) return;
+            setIceStatus(ice);
+            if (ice === "connected" || ice === "completed") {
+              setCallState("Connected");
+              unlockRemoteAudio();
+            } else if (ice === "failed") {
+              setCallError(
+                "Voice connection could not reach peer (network firewall/NAT blocked direct audio). Tap Retry or check network."
+              );
+            }
           },
           onConnectionStateChange: (state) => {
             if (isCleanedUp) return;
-            if (state === "connected") setCallState("Connected");
+            if (state === "connected") {
+              setCallState("Connected");
+              unlockRemoteAudio();
+            }
             if (state === "closed") setCallState("Ended");
           },
         });
@@ -282,6 +324,13 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     };
   }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, sessionParam, retryTick]);
 
+  useEffect(() => {
+    if (!audioPlayBlocked) return;
+    const handleGesture = () => unlockRemoteAudio();
+    window.addEventListener("pointerdown", handleGesture, { passive: true });
+    return () => window.removeEventListener("pointerdown", handleGesture);
+  });
+
   // Live Timer when Connected
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -361,10 +410,18 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     const nextState = !isSpeakerOn;
     setIsSpeakerOn(nextState);
     if (remoteAudioRef.current) {
-      remoteAudioRef.current.muted = !nextState;
+      remoteAudioRef.current.muted = isVideo ? true : !nextState;
+      remoteAudioRef.current.volume = 1.0;
+      if (nextState) {
+        remoteAudioRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => {});
+      }
     }
     if (remoteVideoRef.current) {
       remoteVideoRef.current.muted = !nextState;
+      remoteVideoRef.current.volume = 1.0;
+      if (nextState) {
+        remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => {});
+      }
     }
   };
 
@@ -496,6 +553,23 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 <p className="text-xs font-bold text-[#FBBF24] pt-0.5">
                   Cost: ₹{currentCost} (₹{ratePerMin}/min)
                 </p>
+              )}
+
+              {callState !== "Connected" && iceStatus === "checking" && (
+                <p className="text-xs text-amber-300 pt-0.5">
+                  Establishing encrypted audio path...
+                </p>
+              )}
+
+              {audioPlayBlocked && (
+                <button
+                  type="button"
+                  onClick={unlockRemoteAudio}
+                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs shadow-lg animate-pulse cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>Tap Here to Hear Voice</span>
+                </button>
               )}
             </div>
           </>

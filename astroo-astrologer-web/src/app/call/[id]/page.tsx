@@ -41,6 +41,8 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [endedSummary, setEndedSummary] = useState<any | null>(null);
+  const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
+  const [iceStatus, setIceStatus] = useState<string>('new');
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -50,6 +52,19 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedStreamRef = useRef<MediaStream | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+
+  const unlockRemoteAudio = () => {
+    if (callType === 'video' && remoteVideoRef.current) {
+      remoteVideoRef.current.muted = false;
+      remoteVideoRef.current.volume = 1.0;
+      remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => {});
+    }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = callType === 'video';
+      remoteAudioRef.current.volume = 1.0;
+      remoteAudioRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && (!isAuthenticated || !isAstrologer)) {
@@ -117,20 +132,41 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           currentUserId: user.id,
           onRemoteStream: (stream) => {
             if (isCleanedUp) return;
+            stream.getAudioTracks().forEach((t) => {
+              t.enabled = true;
+            });
             if (callType === 'video' && remoteVideoRef.current) {
               remoteVideoRef.current.srcObject = stream;
-              remoteVideoRef.current.play().catch(() => {});
+              remoteVideoRef.current.muted = false;
+              remoteVideoRef.current.volume = 1.0;
+              remoteVideoRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
             }
             if (remoteAudioRef.current) {
               remoteAudioRef.current.srcObject = stream;
-              remoteAudioRef.current.muted = false;
-              remoteAudioRef.current.play().catch(() => {});
+              remoteAudioRef.current.muted = callType === 'video';
+              remoteAudioRef.current.volume = 1.0;
+              remoteAudioRef.current
+                .play()
+                .then(() => setAudioPlayBlocked(false))
+                .catch(() => setAudioPlayBlocked(true));
             }
-            setCallState('connected');
+          },
+          onIceConnectionStateChange: (ice) => {
+            if (isCleanedUp) return;
+            setIceStatus(ice);
+            if (ice === 'connected' || ice === 'completed') {
+              setCallState('connected');
+              unlockRemoteAudio();
+            } else if (ice === 'failed') {
+              setMediaError('Voice connection could not reach seeker (network NAT blocked direct audio). Tap Retry or check network.');
+            }
           },
           onConnectionStateChange: (state) => {
             if (isCleanedUp) return;
-            if (state === 'connected') setCallState('connected');
+            if (state === 'connected') {
+              setCallState('connected');
+              unlockRemoteAudio();
+            }
             if (state === 'closed') setCallState('ended');
           },
         });
@@ -224,6 +260,13 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       socket.off('call_ended', handleCallEnd);
     };
   }, [consultationId, user?.id, socket, callType, joinConsultation, retryTick]);
+
+  useEffect(() => {
+    if (!audioPlayBlocked) return;
+    const handleGesture = () => unlockRemoteAudio();
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    return () => window.removeEventListener('pointerdown', handleGesture);
+  });
 
   useEffect(() => {
     if (callState === 'connected') {
@@ -399,8 +442,22 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             <div>
               <h3 className="text-2xl font-bold text-white">{consultation?.customer_name || 'Seeker'}</h3>
               <p className="text-xs text-amber-300 mt-1">
-                {callState === 'connected' ? 'Live Audio Consultation In Progress' : 'Waiting for seeker audio connection...'}
+                {callState === 'connected'
+                  ? 'Live Audio Consultation In Progress'
+                  : iceStatus === 'checking'
+                  ? 'Establishing encrypted audio path...'
+                  : 'Waiting for seeker audio connection...'}
               </p>
+              {audioPlayBlocked && (
+                <button
+                  type="button"
+                  onClick={unlockRemoteAudio}
+                  className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs shadow-lg animate-pulse cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>Tap Here to Hear Voice</span>
+                </button>
+              )}
             </div>
           </div>
         )}
