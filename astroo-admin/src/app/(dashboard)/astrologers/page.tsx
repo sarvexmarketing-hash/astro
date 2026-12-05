@@ -594,6 +594,24 @@ export default function AstrologersPage() {
     }
   }
 
+  const toggleOnlineStatus = async (astrologer: AstrologerWithDetails) => {
+    const nextOnline = !astrologer.is_online
+    try {
+      await api.put(`/admin/astrologers/${astrologer.id}/verify`, {
+        isOnline: nextOnline,
+      })
+      setAstrologers(prev =>
+        prev.map(a => (a.id === astrologer.id ? { ...a, is_online: nextOnline } : a))
+      )
+      if (selectedAstrologer && selectedAstrologer.id === astrologer.id) {
+        setSelectedAstrologer({ ...selectedAstrologer, is_online: nextOnline })
+      }
+      toast.success(`${astrologer.display_name} is now ${nextOnline ? 'Online' : 'Offline'}`)
+    } catch (err: any) {
+      toast.error("Failed to toggle online status: " + (err.message || "Unknown error"))
+    }
+  }
+
   const deleteAstrologer = async (id: string) => {
     if (!confirm("Are you sure you want to delete this astrologer profile? This action cannot be undone.")) return
     try {
@@ -934,27 +952,48 @@ export default function AstrologersPage() {
                   </TableCell>
 
                   <TableCell>
-                    <Badge
-                      variant={
-                        astrologer.verification_status === 'verified'
-                          ? 'default'
-                          : astrologer.verification_status === 'pending'
-                          ? 'outline'
-                          : 'destructive'
-                      }
-                      className={
-                        astrologer.verification_status === 'verified'
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                          : astrologer.verification_status === 'pending'
-                          ? 'bg-amber-100 text-amber-900 border-amber-300 animate-pulse'
-                          : 'bg-rose-100 text-rose-800 border-rose-300'
-                      }
-                    >
-                      {astrologer.verification_status === 'pending' && <Clock className="h-3 w-3 mr-1" />}
-                      {astrologer.verification_status === 'verified' && <CheckCircle2 className="h-3 w-3 mr-1" />}
-                      {astrologer.verification_status === 'rejected' && <XCircle className="h-3 w-3 mr-1" />}
-                      {astrologer.verification_status.toUpperCase()}
-                    </Badge>
+                    <div className="flex flex-col items-start gap-1.5">
+                      <Badge
+                        variant={
+                          astrologer.verification_status === 'verified'
+                            ? 'default'
+                            : astrologer.verification_status === 'pending'
+                            ? 'outline'
+                            : 'destructive'
+                        }
+                        className={
+                          astrologer.verification_status === 'verified'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : astrologer.verification_status === 'pending'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300 animate-pulse'
+                            : 'bg-rose-100 text-rose-800 border-rose-300'
+                        }
+                      >
+                        {astrologer.verification_status === 'pending' && <Clock className="h-3 w-3 mr-1" />}
+                        {astrologer.verification_status === 'verified' && <CheckCircle2 className="h-3 w-3 mr-1" />}
+                        {astrologer.verification_status === 'rejected' && <XCircle className="h-3 w-3 mr-1" />}
+                        {astrologer.verification_status.toUpperCase()}
+                      </Badge>
+                      {astrologer.verification_status === 'verified' && (
+                        <button
+                          type="button"
+                          onClick={() => toggleOnlineStatus(astrologer)}
+                          title="Click to toggle Astrologer Online / Offline visibility"
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                            astrologer.is_online
+                              ? 'bg-emerald-500/15 text-emerald-700 border-emerald-400 hover:bg-emerald-500/25'
+                              : 'bg-zinc-100 text-zinc-600 border-zinc-300 hover:bg-zinc-200'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              astrologer.is_online ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'
+                            }`}
+                          />
+                          {astrologer.is_online ? 'Online' : 'Offline'}
+                        </button>
+                      )}
+                    </div>
                   </TableCell>
 
                   <TableCell className="text-right">

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Astrologer } from "@/lib/types";
+import { useSocket } from "@/context/SocketContext";
 import { astrologersService } from "@/services/astrologers";
 import { astrologyService } from "@/services/astrology";
 import {
@@ -110,6 +111,7 @@ const SAMPLE_TESTIMONIALS = [
 
 export default function HomePage() {
   const router = useRouter();
+  const { socket } = useSocket();
 
   // Hero carousel state
   const [centerIndex, setCenterIndex] = useState(1);
@@ -152,6 +154,46 @@ export default function HomePage() {
       })
       .catch(() => {});
   }, []);
+
+  // Real-time presence sync on HomePage
+  useEffect(() => {
+    if (!socket) return;
+
+    const handlePresenceChanged = (data: { astrologerId: string; isOnline: boolean }) => {
+      setAstrologers((prev) =>
+        prev.map((a) =>
+          a.id === data.astrologerId ? { ...a, is_online: Boolean(data.isOnline) } : a
+        )
+      );
+    };
+
+    const handleStatusChanged = (data: {
+      astrologerId?: string;
+      isOnline?: boolean;
+      isBusy?: boolean;
+    }) => {
+      if (!data.astrologerId) return;
+      setAstrologers((prev) =>
+        prev.map((a) =>
+          a.id === data.astrologerId
+            ? {
+                ...a,
+                ...(typeof data.isOnline === "boolean" ? { is_online: data.isOnline } : {}),
+                ...(typeof data.isBusy === "boolean" ? { is_busy: data.isBusy } : {}),
+              }
+            : a
+        )
+      );
+    };
+
+    socket.on("astrologer_presence_changed", handlePresenceChanged);
+    socket.on("astrologer_status_changed", handleStatusChanged);
+
+    return () => {
+      socket.off("astrologer_presence_changed", handlePresenceChanged);
+      socket.off("astrologer_status_changed", handleStatusChanged);
+    };
+  }, [socket]);
 
   // Fetch daily horoscope
   useEffect(() => {

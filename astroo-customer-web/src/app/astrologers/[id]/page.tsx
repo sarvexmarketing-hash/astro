@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
+import { useSocket } from "@/context/SocketContext";
 import { astrologersService } from "@/services/astrologers";
 import { walletService } from "@/services/wallet";
 import { Astrologer } from "@/lib/types";
@@ -22,6 +23,7 @@ export default function AstrologerProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const router = useRouter();
+  const { socket } = useSocket();
   const resolvedParams = use(params);
   const astrologerId = resolvedParams.id;
 
@@ -37,6 +39,46 @@ export default function AstrologerProfilePage({
   useEffect(() => {
     loadData();
   }, [astrologerId]);
+
+  useEffect(() => {
+    if (!socket || !astrologerId) return;
+
+    const handlePresenceChanged = (data: { astrologerId: string; isOnline: boolean }) => {
+      if (data.astrologerId === astrologerId) {
+        setAstrologer((prev) => (prev ? { ...prev, is_online: Boolean(data.isOnline) } : prev));
+      }
+    };
+
+    const handleStatusChanged = (data: {
+      astrologerId?: string;
+      isOnline?: boolean;
+      isBusy?: boolean;
+      activeConsultationType?: "chat" | "call" | "video" | null;
+    }) => {
+      if (data.astrologerId === astrologerId) {
+        setAstrologer((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...(typeof data.isOnline === "boolean" ? { is_online: data.isOnline } : {}),
+                ...(typeof data.isBusy === "boolean" ? { is_busy: data.isBusy } : {}),
+                ...(data.activeConsultationType !== undefined
+                  ? { active_consultation_type: data.activeConsultationType }
+                  : {}),
+              }
+            : prev
+        );
+      }
+    };
+
+    socket.on("astrologer_presence_changed", handlePresenceChanged);
+    socket.on("astrologer_status_changed", handleStatusChanged);
+
+    return () => {
+      socket.off("astrologer_presence_changed", handlePresenceChanged);
+      socket.off("astrologer_status_changed", handleStatusChanged);
+    };
+  }, [socket, astrologerId]);
 
   const loadData = async () => {
     try {

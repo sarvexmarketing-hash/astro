@@ -157,6 +157,13 @@ export default function AstrologerDashboard() {
 
   useEffect(() => {
     loadDashboardData();
+    const handleSyncStatus = (e: any) => {
+      if (typeof e?.detail?.isOnline === 'boolean') {
+        setIsOnline(e.detail.isOnline);
+      }
+    };
+    window.addEventListener('astro_online_status_changed', handleSyncStatus);
+    return () => window.removeEventListener('astro_online_status_changed', handleSyncStatus);
   }, []);
 
   const loadDashboardData = async () => {
