@@ -199,6 +199,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const handleIncomingCall = (call: IncomingCallData) => {
       if (call.callerId !== user?.id) {
         setIncomingCall(call);
+        setIncomingRequest((prev) => (prev?.consultationId === call.consultationId ? null : prev));
       }
     };
 
@@ -281,6 +282,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       socketRef.current.emit('call_accept', data);
     }
     setIncomingCall(null);
+    setIncomingRequest((prev) => (prev?.consultationId === data.consultationId ? null : prev));
   }, []);
 
   const rejectCall = useCallback((data: { consultationId: string; sessionId: string; reason?: string }) => {
@@ -288,6 +290,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       socketRef.current.emit('call_reject', data);
     }
     setIncomingCall(null);
+    setIncomingRequest((prev) => (prev?.consultationId === data.consultationId ? null : prev));
   }, []);
 
   const endCall = useCallback((data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {

@@ -3,6 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '../context/SocketContext';
+import { consultationsService } from '../services/consultations';
 import IncomingRequestModal from './IncomingRequestModal';
 import { Phone, PhoneOff, Video, Bell, X } from 'lucide-react';
 
@@ -87,9 +88,17 @@ export default function GlobalCallListener() {
               </button>
 
               <button
-                onClick={() => {
-                  acceptCall({ consultationId: incomingCall.consultationId, sessionId: incomingCall.sessionId });
-                  router.push(`/call/${incomingCall.consultationId}?type=${incomingCall.type}`);
+                onClick={async () => {
+                  const targetConsId = incomingCall.consultationId;
+                  const targetSessionId = incomingCall.sessionId;
+                  const targetType = incomingCall.type;
+                  try {
+                    await consultationsService.accept(targetConsId);
+                  } catch {
+                    // Consultation may already be ACTIVE
+                  }
+                  acceptCall({ consultationId: targetConsId, sessionId: targetSessionId });
+                  router.push(`/call/${targetConsId}?type=${targetType}`);
                 }}
                 className="py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 cursor-pointer"
               >

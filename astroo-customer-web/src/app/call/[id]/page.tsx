@@ -26,6 +26,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const isCaller = searchParams.get("caller") === "true";
   const isIncoming = searchParams.get("incoming") === "true";
   const callTypeParam = searchParams.get("type");
+  const sessionParam = searchParams.get("session");
   const isVideo = callTypeParam === "video" || searchParams.get("isVideo") === "true";
   const callType: "voice" | "video" = isVideo ? "video" : "voice";
 
@@ -49,8 +50,9 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const recordedStreamRef = useRef<MediaStream | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const activeConsultationIdRef = useRef<string | null>(null);
+  const peerReadyRef = useRef<boolean>(false);
 
-  const ratePerMin = (astrologer?.per_minute_rate || consultation?.rate_per_minute || 25) + (isVideo ? 10 : 0);
+  const ratePerMin = (astrologer?.call_per_minute_rate || consultation?.rate_per_minute || astrologer?.per_minute_rate || 25) + (isVideo ? 10 : 0);
   const astrologerName = astrologer?.display_name || consultation?.astrologer_name || "Astrologer";
 
   const releaseMediaElements = () => {
@@ -130,7 +132,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
         setConsultation(cons);
         activeConsultationIdRef.current = cons.id;
 
-        const sessionId = searchParams.get("session") || `cses_${cons.id}_${Date.now()}`;
+        const sessionId = sessionParam || `cses_${cons.id}_${Date.now()}`;
         joinConsultation(cons.id);
 
         if (!isIncoming) {
@@ -152,7 +154,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           sessionId,
           type: callType,
           socket,
-          isInitiator: !isIncoming,
+          isInitiator: false,
           currentUserId: user?.id,
           onRemoteStream: (stream) => {
             if (isCleanedUp) return;
@@ -162,6 +164,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             }
             if (remoteAudioRef.current) {
               remoteAudioRef.current.srcObject = stream;
+              remoteAudioRef.current.muted = !isSpeakerOn;
               remoteAudioRef.current.play().catch(() => {});
             }
             setCallState("Connected");
@@ -169,7 +172,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           onConnectionStateChange: (state) => {
             if (isCleanedUp) return;
             if (state === "connected") setCallState("Connected");
-            if (state === "failed" || state === "closed") setCallState("Ended");
+            if (state === "closed") setCallState("Ended");
           },
         });
 
@@ -179,6 +182,13 @@ function CallScreenContent({ targetId }: { targetId: string }) {
         if (isCleanedUp) {
           client.dispose();
           return;
+        }
+
+        // Wait to send offer until callee mounts /call/[id] & emits call_accept/call_ready,
+        // or send immediately if consultation is already ACTIVE / peer already accepted.
+        if (!isIncoming && (peerReadyRef.current || cons.state === "ACTIVE")) {
+          setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
+          await client.createAndSendOffer(true);
         }
 
         if (isVideo && localVideoRef.current) {
@@ -225,9 +235,10 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
     const handlePeerAccepted = (payload: any) => {
       if (payload?.consultationId && payload.consultationId !== activeConsultationIdRef.current) return;
-      setCallState("Connecting");
+      peerReadyRef.current = true;
+      setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
       if (!isIncoming && webrtcClientRef.current) {
-        webrtcClientRef.current.createAndSendOffer();
+        webrtcClientRef.current.createAndSendOffer(true);
       }
     };
 
@@ -244,13 +255,16 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
     socket.on("call_accept", handlePeerAccepted);
     socket.on("call_accepted", handlePeerAccepted);
+    socket.on("call_ready", handlePeerAccepted);
     socket.on("consultation_accepted", handlePeerAccepted);
+    socket.on("consultation_started", handlePeerAccepted);
     socket.on("call_end", handleCallEnded);
     socket.on("call_ended", handleCallEnded);
     socket.on("call_rejected", handleCallEnded);
 
     return () => {
       isCleanedUp = true;
+      peerReadyRef.current = false;
       stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
@@ -259,12 +273,14 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       releaseMediaElements();
       socket.off("call_accept", handlePeerAccepted);
       socket.off("call_accepted", handlePeerAccepted);
+      socket.off("call_ready", handlePeerAccepted);
       socket.off("consultation_accepted", handlePeerAccepted);
+      socket.off("consultation_started", handlePeerAccepted);
       socket.off("call_end", handleCallEnded);
       socket.off("call_ended", handleCallEnded);
       socket.off("call_rejected", handleCallEnded);
     };
-  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, searchParams, retryTick]);
+  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, sessionParam, retryTick]);
 
   // Live Timer when Connected
   useEffect(() => {

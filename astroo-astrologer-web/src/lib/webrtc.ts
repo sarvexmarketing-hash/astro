@@ -19,6 +19,7 @@ export class WebRTCClient {
   private isDisposed = false;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   private isSettingRemoteDesc = false;
+  private hasRestartedIce = false;
 
   // Bound listener refs for clean socket.off() disposal
   private onOfferHandler: ((data: any) => void) | null = null;
@@ -40,7 +41,14 @@ export class WebRTCClient {
     }
 
     let iceServers: RTCIceServer[] = [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      {
+        urls: [
+          'stun:stun.l.google.com:19302',
+          'stun:stun1.l.google.com:19302',
+          'stun:stun2.l.google.com:19302',
+          'stun:stun.cloudflare.com:3478',
+        ],
+      },
     ];
     try {
       const res = await api.get('/calls/ice-servers');
@@ -117,8 +125,18 @@ export class WebRTCClient {
     };
 
     this.pc.onconnectionstatechange = () => {
-      if (!this.isDisposed && this.pc && this.options.onConnectionStateChange) {
-        this.options.onConnectionStateChange(this.pc.connectionState);
+      if (!this.isDisposed && this.pc) {
+        if (this.pc.connectionState === 'failed' && !this.hasRestartedIce) {
+          this.hasRestartedIce = true;
+          try {
+            this.pc.restartIce();
+          } catch {
+            // ignore
+          }
+        }
+        if (this.options.onConnectionStateChange) {
+          this.options.onConnectionStateChange(this.pc.connectionState);
+        }
       }
     };
 
@@ -136,9 +154,18 @@ export class WebRTCClient {
     return this.localStream;
   }
 
-  async createAndSendOffer() {
+  async createAndSendOffer(force = false) {
     if (this.isDisposed || !this.pc) return;
     try {
+      if (this.pc.signalingState === 'have-local-offer' && force && this.pc.localDescription && !this.pc.remoteDescription) {
+        this.options.socket.emit('webrtc_offer', {
+          consultationId: this.options.consultationId,
+          sessionId: this.options.sessionId,
+          offer: this.pc.localDescription,
+          sdp: this.pc.localDescription,
+        });
+        return;
+      }
       if (this.pc.signalingState !== 'stable') return;
       const offer = await this.pc.createOffer();
       await this.pc.setLocalDescription(offer);

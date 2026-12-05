@@ -123,6 +123,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             }
             if (remoteAudioRef.current) {
               remoteAudioRef.current.srcObject = stream;
+              remoteAudioRef.current.muted = false;
               remoteAudioRef.current.play().catch(() => {});
             }
             setCallState('connected');
@@ -130,7 +131,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           onConnectionStateChange: (state) => {
             if (isCleanedUp) return;
             if (state === 'connected') setCallState('connected');
-            if (state === 'failed' || state === 'closed') setCallState('ended');
+            if (state === 'closed') setCallState('ended');
           },
         });
 
@@ -143,6 +144,12 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               client.dispose();
               return;
             }
+            // Now that WebRTC client & webrtc_offer listener are active and joined,
+            // signal readiness so caller can immediately send/resend the WebRTC offer.
+            socket.emit('join_consultation', { consultationId });
+            socket.emit('call_accept', { consultationId, sessionId });
+            socket.emit('call_ready', { consultationId, sessionId });
+
             if (callType === 'video' && localVideoRef.current) {
               localVideoRef.current.srcObject = localStream;
               localVideoRef.current.play().catch(() => {});

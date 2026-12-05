@@ -12,7 +12,7 @@ interface ModalProps {
 
 export default function IncomingRequestModal({ request }: ModalProps) {
   const router = useRouter();
-  const { clearIncomingRequest } = useSocket();
+  const { clearIncomingRequest, clearIncomingCall } = useSocket();
   const [isAccepting, setIsAccepting] = useState(false);
 
   const handleAccept = async () => {
@@ -20,6 +20,7 @@ export default function IncomingRequestModal({ request }: ModalProps) {
       setIsAccepting(true);
       await consultationsService.accept(request.consultationId);
       clearIncomingRequest();
+      clearIncomingCall();
 
       if (request.type === 'chat') {
         router.push(`/chat/${request.consultationId}`);
