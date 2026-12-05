@@ -17,6 +17,7 @@ import {
   VolumeX,
   X,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
 function CallScreenContent({ targetId }: { targetId: string }) {
@@ -34,6 +35,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [callState, setCallState] = useState<"Ringing" | "Connecting" | "Connected" | "Ended">("Ringing");
   const [callError, setCallError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [callDuration, setCallDuration] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(isVideo);
@@ -90,33 +92,35 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
     const bootstrapCall = async () => {
       try {
-        let cons: Consultation | null = null;
-        let astro: Astrologer | null = null;
+        let cons: Consultation | null = consultation;
+        let astro: Astrologer | null = astrologer;
 
-        if (isCaller || isIncoming) {
-          cons = await consultationsService.getById(targetId);
-          if (isCleanedUp) return;
-          if (cons?.astrologer_id) {
-            astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
-          }
-        } else {
-          // targetId may be astrologerId (normal) or a consultationId fallback
-          try {
-            astro = await astrologersService.getById(targetId);
-          } catch {
-            astro = null;
-          }
-          if (isCleanedUp) return;
-
-          if (astro) {
-            cons = await consultationsService.request({
-              astrologer_id: astro.id,
-              type: isVideo ? "video" : "call",
-            });
-          } else {
+        if (!cons?.id) {
+          if (isCaller || isIncoming) {
             cons = await consultationsService.getById(targetId);
+            if (isCleanedUp) return;
             if (cons?.astrologer_id) {
               astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
+            }
+          } else {
+            // targetId may be astrologerId (normal) or a consultationId fallback
+            try {
+              astro = await astrologersService.getById(targetId);
+            } catch {
+              astro = null;
+            }
+            if (isCleanedUp) return;
+
+            if (astro) {
+              cons = await consultationsService.request({
+                astrologer_id: astro.id,
+                type: isVideo ? "video" : "call",
+              });
+            } else {
+              cons = await consultationsService.getById(targetId);
+              if (cons?.astrologer_id) {
+                astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
+              }
             }
           }
         }
@@ -260,7 +264,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       socket.off("call_ended", handleCallEnded);
       socket.off("call_rejected", handleCallEnded);
     };
-  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, searchParams]);
+  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, searchParams, retryTick]);
 
   // Live Timer when Connected
   useEffect(() => {
@@ -392,15 +396,43 @@ function CallScreenContent({ targetId }: { targetId: string }) {
         {callError ? (
           <div className="max-w-sm bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-3">
             <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-            <h3 className="text-base font-bold text-white">Unable to Start Call</h3>
+            <h3 className="text-base font-bold text-white">Microphone Permission Needed</h3>
             <p className="text-xs text-slate-300 leading-relaxed">{callError}</p>
-            <button
-              type="button"
-              onClick={() => router.push("/astrologers")}
-              className="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer"
-            >
-              Back to Astrologers
-            </button>
+            {callError.toLowerCase().includes("permission") || callError.toLowerCase().includes("denied") || callError.toLowerCase().includes("notallowed") ? (
+              <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-left space-y-1">
+                <p className="font-bold text-amber-300">How to allow Microphone on Chrome:</p>
+                <p>1. Tap the <strong>Settings / Lock icon</strong> next to <strong>astrowave.it.com</strong> at the top.</p>
+                <p>2. Open <strong>Permissions</strong> and set <strong>Microphone</strong> {isVideo ? "& Camera " : ""}to <strong>Allow</strong>.</p>
+                <p>3. Tap <strong>Allow Mic &amp; Retry</strong> below.</p>
+              </div>
+            ) : null}
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+                    stream.getTracks().forEach((t) => t.stop());
+                    setCallError(null);
+                    setCallState("Ringing");
+                    setRetryTick((n) => n + 1);
+                  } catch (permErr: any) {
+                    setCallError(permErr?.message || "Permission still blocked. Please allow Microphone in browser site settings.");
+                  }
+                }}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Allow Mic &amp; Retry</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleEndCall}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs cursor-pointer"
+              >
+                Back to Astrologers
+              </button>
+            </div>
           </div>
         ) : (
           <>

@@ -19,6 +19,7 @@ import {
   Sparkles,
   Loader2,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) {
@@ -35,6 +36,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [callState, setCallState] = useState<'connecting' | 'connected' | 'ended'>('connecting');
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
@@ -214,7 +216,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       socket.off('call_end', handleCallEnd);
       socket.off('call_ended', handleCallEnd);
     };
-  }, [consultationId, user?.id, socket, callType, joinConsultation]);
+  }, [consultationId, user?.id, socket, callType, joinConsultation, retryTick]);
 
   useEffect(() => {
     if (callState === 'connected') {
@@ -336,14 +338,40 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       </div>
 
       {mediaError && (
-        <div className="mt-3 p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            <span>{mediaError}</span>
+        <div className="mt-3 p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs space-y-2.5">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Microphone / Camera Permission Needed</p>
+              <p className="text-rose-800 mt-0.5">{mediaError}</p>
+              <p className="text-[11px] text-rose-700 mt-1">
+                Tap the lock/settings icon next to <strong>astrowave.it.com</strong> → <strong>Permissions</strong> → Allow <strong>Microphone</strong>, then tap Retry.
+              </p>
+            </div>
           </div>
-          <Link href="/requests" className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0">
-            Back to Queue
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === 'video' });
+                  s.getTracks().forEach((t) => t.stop());
+                  setMediaError(null);
+                  setCallState('connecting');
+                  setRetryTick((n) => n + 1);
+                } catch (permErr: any) {
+                  setMediaError(permErr?.message || 'Permission still blocked in browser site settings.');
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Allow Mic &amp; Retry</span>
+            </button>
+            <Link href="/requests" className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold">
+              Back to Queue
+            </Link>
+          </div>
         </div>
       )}
 
