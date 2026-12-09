@@ -204,7 +204,7 @@ function AstrologersListContent() {
       // If a newly verified astrologer just came online and isn't in the list yet, refresh
       if (!found && data.isOnline) {
         astrologersService
-          .list({ limit: 500, ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}) })
+          .list({ limit: 100, ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}) })
           .then((list) => {
             if (list && list.length > 0) setAstrologers(list);
           })
@@ -259,7 +259,7 @@ function AstrologersListContent() {
       setLoadError(null);
       const [fetchedAstrologers, w] = await Promise.all([
         astrologersService.list({
-          limit: 500,
+          limit: 100,
           throwOnError: true,
           ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}),
         }),
