@@ -459,7 +459,9 @@ export default function ChatScreenPage({
   const minutes = Math.floor(sessionDuration / 60);
   const seconds = sessionDuration % 60;
   const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  const currentCost = hasAstrologerJoined ? Math.max(0, (minutes + (seconds > 0 ? 1 : 0)) * ratePerMin) : 0;
+  const currentCost = hasAstrologerJoined
+    ? ((Math.max(0, sessionDuration) / 60) * ratePerMin).toFixed(2)
+    : "0.00";
 
   if (isLoading) {
     return (

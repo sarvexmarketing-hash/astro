@@ -492,12 +492,12 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               <div className="max-w-xs w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs space-y-2 text-slate-300">
                 <div className="flex justify-between">
                   <span>Duration:</span>
-                  <strong className="text-white">{endedSummary.billedMinutes || 1} min</strong>
+                  <strong className="text-white">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span>Net Earnings:</span>
                   <strong className="text-emerald-400">
-                    ₹{endedSummary.astrologerEarnings || (endedSummary.grossAmount ? endedSummary.grossAmount * 0.8 : 0)}
+                    ₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.8).toFixed(2)) : 0)}
                   </strong>
                 </div>
               </div>

@@ -475,7 +475,9 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     callState === "Connected"
       ? `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
       : callState;
-  const currentCost = (minutes + (seconds > 0 ? 1 : 0)) * ratePerMin;
+  const currentCost = callState === "Connected"
+    ? ((Math.max(0, callDuration) / 60) * ratePerMin).toFixed(2)
+    : "0.00";
 
   return (
     <div className="fixed inset-0 z-50 bg-[#09090B] text-white flex flex-col items-center justify-between p-6">

@@ -287,9 +287,8 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
   const elapsedMinutes = Math.floor(elapsedSeconds / 60);
   const elapsedRemainderSeconds = elapsedSeconds % 60;
   const formattedElapsed = `${String(elapsedMinutes).padStart(2, '0')}:${String(elapsedRemainderSeconds).padStart(2, '0')}`;
-  const billedMinutesCount = Math.max(0, elapsedMinutes + (elapsedRemainderSeconds > 0 ? 1 : 0));
-  const estimatedGross = billedMinutesCount * ratePerMinute;
-  const estimatedNetEarnings = Math.round(estimatedGross * 0.8);
+  const estimatedGross = Math.round(((Math.max(0, elapsedSeconds) / 60) * ratePerMinute) * 100) / 100;
+  const estimatedNetEarnings = (estimatedGross * 0.8).toFixed(2);
   const seekerName = consultation?.customer_name || 'Seeker';
 
   return (
@@ -419,10 +418,10 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[#166534] pt-1">
-            <div>Duration: <strong className="text-[#14532D]">{endedSummary.billedMinutes || 1} min</strong></div>
-            <div>Gross Charge: <strong className="text-[#14532D]">₹{endedSummary.grossAmount || 0}</strong></div>
-            <div>Net Earned: <strong className="text-[#15803D] font-extrabold">₹{endedSummary.astrologerEarnings || (endedSummary.grossAmount ? Math.round(endedSummary.grossAmount * 0.8) : 0)}</strong></div>
-            <div>Platform Fee (20%): <strong className="text-[#166534]">₹{endedSummary.platformFee || 0}</strong></div>
+            <div>Duration: <strong className="text-[#14532D]">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong></div>
+            <div>Gross Charge: <strong className="text-[#14532D]">₹{endedSummary.grossAmount ?? 0}</strong></div>
+            <div>Net Earned: <strong className="text-[#15803D] font-extrabold">₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.8).toFixed(2)) : 0)}</strong></div>
+            <div>Platform Fee (20%): <strong className="text-[#166534]">₹{endedSummary.platformFee ?? 0}</strong></div>
           </div>
         </div>
       )}
