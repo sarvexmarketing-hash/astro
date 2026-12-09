@@ -57,6 +57,34 @@ const PLANETARY_FILTERS = [
   { name: "Rahu / Ketu", key: "shadow" },
 ];
 
+const GEM_IMAGE_BY_SLUG: Record<string, string> = {
+  "natural-yellow-sapphire-pukhraj": "/gems/yellow-sapphire.jpg",
+  "royal-blue-sapphire-neelam": "/gems/blue-sapphire.jpg",
+  "natural-burmese-ruby-manikya": "/gems/ruby.jpg",
+  "natural-zambian-emerald-panna": "/gems/emerald.jpg",
+  "italian-red-coral-moonga": "/gems/red-coral.jpg",
+  "natural-south-sea-pearl-moti": "/gems/pearl.jpg",
+  "ceylon-hessonite-garnet-gomed": "/gems/hessonite-garnet.jpg",
+  "chrysoberyl-cats-eye-lehsuniya": "/gems/cats-eye.jpg",
+  "natural-white-zircon-shukra": "/gems/white-zircon.jpg",
+  "raw-pyrite-golden-wealth-cluster": "/gems/pyrite.jpg",
+  "natural-amethyst-crystal-cluster": "/gems/amethyst.jpg",
+  "natural-citrine-abundance-stone": "/gems/citrine.svg",
+  "5-mukhi-authentic-rudraksha-japa-mala": "/gems/rudraksha-mala.jpg",
+  "7-mukhi-mahalaxmi-certified-rudraksha": "/gems/rudraksha-pendant.jpg",
+  "shree-sampoorna-maha-laxmi-yantra": "/gems/shree-yantra.svg",
+};
+
+function resolveShopImageUrl(slug: string, rawUrl?: string | null): string {
+  if (GEM_IMAGE_BY_SLUG[slug]) {
+    return GEM_IMAGE_BY_SLUG[slug];
+  }
+  if (rawUrl && !rawUrl.includes("images.unsplash.com")) {
+    return rawUrl;
+  }
+  return "/gems/yellow-sapphire.jpg";
+}
+
 export default function ShopPage() {
   const router = useRouter();
   const [products, setProducts] = useState<AstroProduct[]>([]);
@@ -86,18 +114,21 @@ export default function ShopPage() {
       setIsLoading(true);
       const res = await poojaService.listServices();
       // Only keep shop-suitable items: Gemstones, Crystals, Rudraksha, Yantras, or items with high price/benefit profiles
-      const mapped: AstroProduct[] = (res || []).map((p: any) => ({
-        id: p.id,
-        name: p.name,
-        slug: p.slug || p.id,
-        description: p.description || "",
-        category: p.category || (p.name.toLowerCase().includes("pooja") ? "Pooja" : "Gemstones"),
-        duration_minutes: Number(p.duration_minutes) || Math.round(Number(p.price) * 1.5),
-        price: Number(p.price) || 0,
-        image_url: p.image_url || "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=600&auto=format&fit=crop&q=80",
-        benefits: Array.isArray(p.benefits) ? p.benefits : [],
-        samagri_included: p.samagri_included ?? true,
-      }));
+      const mapped: AstroProduct[] = (res || []).map((p: any) => {
+        const slug = p.slug || p.id;
+        return {
+          id: p.id,
+          name: p.name,
+          slug,
+          description: p.description || "",
+          category: p.category || (p.name.toLowerCase().includes("pooja") ? "Pooja" : "Gemstones"),
+          duration_minutes: Number(p.duration_minutes) || Math.round(Number(p.price) * 1.5),
+          price: Number(p.price) || 0,
+          image_url: resolveShopImageUrl(slug, p.image_url),
+          benefits: Array.isArray(p.benefits) ? p.benefits : [],
+          samagri_included: p.samagri_included ?? true,
+        };
+      });
       setProducts(mapped);
     } catch (err) {
       console.error("Failed to load shop products:", err);
