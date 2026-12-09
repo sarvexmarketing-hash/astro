@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { walletService } from '../services/wallet';
 import { useAuth } from '../context/AuthContext';
 import { openRazorpayStandardCheckout } from '../lib/razorpay';
+import { computeWalletRechargeGst } from '../lib/gst';
 import { X, Wallet as WalletIcon, CheckCircle2, ShieldCheck, Zap, Loader2, AlertCircle } from 'lucide-react';
 
 interface WalletModalProps {
@@ -29,6 +30,7 @@ export default function WalletModal({
   const rechargePacks = [100, 250, 500, 1000, 2500];
 
   const effectiveAmount = customAmount ? parseFloat(customAmount) || 0 : selectedAmount;
+  const { baseAmount, gstAmount, totalAmount } = computeWalletRechargeGst(effectiveAmount);
 
   const handleRecharge = async () => {
     if (!effectiveAmount || effectiveAmount < 10) {
@@ -41,10 +43,10 @@ export default function WalletModal({
       setError(null);
 
       await openRazorpayStandardCheckout({
-        amount: Math.round(effectiveAmount * 100),
+        amount: Math.round(effectiveAmount * 100), // base wallet credit in paise; server adds 18% GST
         currency: 'INR',
         name: 'Astrowave Consultation',
-        description: `Wallet Recharge: ₹${effectiveAmount}`,
+        description: `Wallet Recharge ₹${baseAmount.toFixed(2)} + 18% GST ₹${gstAmount.toFixed(2)}`,
         prefill: {
           name: user?.fullName || 'Customer',
           email: user?.email || '',
@@ -96,7 +98,7 @@ export default function WalletModal({
             </div>
             <h3 className="text-xl font-bold text-[#18181B]">Recharge Successful!</h3>
             <p className="text-sm text-[#71717A]">
-              ₹{effectiveAmount} has been credited to your Astrowave wallet.
+              ₹{baseAmount.toFixed(2)} has been credited to your Astrowave wallet (Paid ₹{totalAmount.toFixed(2)} incl. 18% GST).
             </p>
           </div>
         ) : (
@@ -175,6 +177,24 @@ export default function WalletModal({
               </div>
             </div>
 
+            {/* GST Breakdown Summary */}
+            {baseAmount > 0 && (
+              <div className="rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] p-3.5 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between text-[#78350F]/80">
+                  <span>Wallet Credit Amount</span>
+                  <span className="font-semibold text-[#18181B]">₹{baseAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between text-[#78350F]/80">
+                  <span>GST (18%)</span>
+                  <span className="font-semibold text-[#18181B]">+ ₹{gstAmount.toFixed(2)}</span>
+                </div>
+                <div className="border-t border-[#FDE68A] pt-1.5 flex items-center justify-between font-bold text-sm text-[#18181B]">
+                  <span>Total Payable</span>
+                  <span>₹{totalAmount.toFixed(2)}</span>
+                </div>
+              </div>
+            )}
+
             {/* Security Guarantee */}
             <div className="flex items-center gap-2 text-xs text-[#71717A] pt-1 font-medium">
               <ShieldCheck className="h-4 w-4 text-[#16A34A] shrink-0" />
@@ -195,7 +215,7 @@ export default function WalletModal({
               ) : (
                 <>
                   <Zap className="h-4 w-4 fill-current text-[#18181B]" />
-                  <span>Pay & Recharge ₹{effectiveAmount || 0}</span>
+                  <span>Pay ₹{totalAmount.toFixed(2)} (incl. 18% GST)</span>
                 </>
               )}
             </button>

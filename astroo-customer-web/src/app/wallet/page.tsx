@@ -7,6 +7,7 @@ import { useSocket } from "../../context/SocketContext";
 import { walletService } from "../../services/wallet";
 import { Wallet, Transaction } from "../../lib/types";
 import { openRazorpayStandardCheckout } from "../../lib/razorpay";
+import { computeWalletRechargeGst } from "../../lib/gst";
 import {
   ArrowLeft,
   Info,
@@ -66,6 +67,8 @@ export default function WalletPage() {
     }
   }, [socketBalance]);
 
+  const { baseAmount, gstAmount, totalAmount } = computeWalletRechargeGst(selectedAmount);
+
   const handlePay = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -73,10 +76,10 @@ export default function WalletPage() {
 
     try {
       await openRazorpayStandardCheckout({
-        amount: selectedAmount * 100, // converted to smallest currency unit (paise)
+        amount: selectedAmount * 100, // base wallet credit in paise; server adds 18% GST
         currency: "INR",
         name: "Astrowave",
-        description: `Wallet Recharge: ₹${selectedAmount}`,
+        description: `Wallet Recharge ₹${baseAmount.toFixed(2)} + 18% GST ₹${gstAmount.toFixed(2)}`,
         prefill: {
           name: user?.fullName || "Seeker",
           email: user?.email || "",
@@ -88,7 +91,9 @@ export default function WalletPage() {
         },
         themeColor: "#F7C93E",
         onSuccess: async () => {
-          setSuccessMessage(`Payment of ₹${selectedAmount} successful! Wallet credited.`);
+          setSuccessMessage(
+            `Payment of ₹${totalAmount.toFixed(2)} (incl. 18% GST) successful! ₹${baseAmount.toFixed(2)} credited to wallet.`
+          );
           setIsProcessingPayment(false);
           await loadWalletData();
         },
@@ -183,8 +188,24 @@ export default function WalletPage() {
             })}
           </div>
 
+          {/* GST Breakdown Summary */}
+          <div className="rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] p-3.5 space-y-1.5 text-sm">
+            <div className="flex items-center justify-between text-[#78350F]/80">
+              <span>Wallet Credit Amount</span>
+              <span className="font-semibold text-[#18181B]">₹{baseAmount.toFixed(2)}</span>
+            </div>
+            <div className="flex items-center justify-between text-[#78350F]/80">
+              <span>GST (18%)</span>
+              <span className="font-semibold text-[#18181B]">+ ₹{gstAmount.toFixed(2)}</span>
+            </div>
+            <div className="border-t border-[#FDE68A] pt-1.5 flex items-center justify-between font-bold text-[#18181B]">
+              <span>Total Payable</span>
+              <span>₹{totalAmount.toFixed(2)}</span>
+            </div>
+          </div>
+
           {/* Pay Button / Processing (WalletScreen.kt line 199) */}
-          <div className="pt-2">
+          <div className="pt-1">
             {isProcessingPayment ? (
               <div className="w-full h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center gap-3 text-blue-600 font-semibold text-sm">
                 <Loader2 className="w-5 h-5 animate-spin" />
@@ -196,7 +217,7 @@ export default function WalletPage() {
                 onClick={handlePay}
                 className="w-full h-12 rounded-xl bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B] font-bold text-sm shadow-xs hover:shadow transition-all"
               >
-                Pay ₹{selectedAmount} via Razorpay
+                Pay ₹{totalAmount.toFixed(2)} via Razorpay (incl. 18% GST)
               </button>
             )}
           </div>
