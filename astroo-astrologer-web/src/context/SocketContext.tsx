@@ -240,6 +240,28 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const handleIncomingCall = (call: IncomingCallData) => {
       if (call?.consultationId && endedCallIdsRef.current.has(call.consultationId)) return;
       if (call.callerId !== user?.id) {
+        if (typeof window !== 'undefined') {
+          const path = window.location.pathname;
+          if (path.includes('/chat/') || path.includes('/call/')) {
+            setWaitingSeekers((prev) => {
+              if (prev.some((s) => s.consultationId === call.consultationId)) return prev;
+              return [
+                ...prev,
+                {
+                  consultationId: call.consultationId,
+                  customerId: call.callerId,
+                  customerName: call.callerName || 'Seeker',
+                  customerDob: call.customerDob || call.customer_dob || null,
+                  type: call.type || 'call',
+                  waitingNotice: `${call.callerName || 'Seeker'} is waiting in queue for a ${call.type || 'voice'} call`,
+                  createdAt: call.timestamp || new Date().toISOString(),
+                },
+              ];
+            });
+            playWaitingChime();
+            return;
+          }
+        }
         setIncomingCall(call);
         setIncomingRequest((prev) => (prev?.consultationId === call.consultationId ? null : prev));
       }

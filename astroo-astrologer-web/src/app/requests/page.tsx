@@ -78,7 +78,7 @@ export default function ConsultationRequestsPage() {
       if (type === 'chat') {
         router.push(`/chat/${consultationId}`);
       } else {
-        router.push(`/call/${consultationId}?type=${type}`);
+        router.push(`/call/${consultationId}?type=${type}&outbound=true`);
       }
     } catch (err: any) {
       alert(err.message || 'Error accepting consultation');
@@ -180,7 +180,7 @@ export default function ConsultationRequestsPage() {
                     className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-400/25 cursor-pointer disabled:opacity-50"
                   >
                     {isProcessingId === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                    <span>Accept Request</span>
+                    <span>{c.type === 'chat' ? 'Accept Request' : 'Call Back'}</span>
                   </button>
                 </div>
               </div>

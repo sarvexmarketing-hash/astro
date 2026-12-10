@@ -94,6 +94,8 @@ export interface Consultation {
   customer_avatar?: string;
   astrologer_name?: string;
   astrologer_avatar?: string;
+  astrologer_is_busy?: boolean;
+  queue_position?: number;
   created_at: string;
 }
 

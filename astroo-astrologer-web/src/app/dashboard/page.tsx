@@ -327,7 +327,7 @@ export default function AstrologerDashboard() {
       if (req.type === 'chat') {
         router.push(`/chat/${req.id}`);
       } else {
-        router.push(`/call/${req.id}?type=${req.type}`);
+        router.push(`/call/${req.id}?type=${req.type}&outbound=true`);
       }
     } catch (err: any) {
       alert(err.message || 'Error accepting consultation');
@@ -597,7 +597,7 @@ export default function AstrologerDashboard() {
                       ) : (
                         <Phone className="h-3.5 w-3.5" />
                       )}
-                      <span>Select & Start</span>
+                      <span>{req.type === 'chat' ? 'Select & Start' : 'Select & Call Back'}</span>
                     </button>
                   </div>
                 </div>

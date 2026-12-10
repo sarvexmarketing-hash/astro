@@ -53,10 +53,16 @@ export default function IncomingCallModal({ incomingCall }: IncomingCallModalPro
 
         <div>
           <span className="inline-block px-3 py-1 rounded-full bg-[#FEF9C3] border border-[#FDE68A] text-[11px] font-bold text-[#78350F] uppercase tracking-widest mb-2">
-            Incoming {incomingCall.type === 'video' ? 'Video' : 'Voice'} Call
+            {incomingCall.isReturnCall
+              ? `Return ${incomingCall.type === 'video' ? 'Video' : 'Voice'} Call`
+              : `Incoming ${incomingCall.type === 'video' ? 'Video' : 'Voice'} Call`}
           </span>
           <h3 className="text-xl font-bold text-[#18181B]">{incomingCall.callerName}</h3>
-          <p className="text-xs text-[#71717A] mt-1">Astrologer is calling for consultation</p>
+          <p className="text-xs text-[#71717A] mt-1">
+            {incomingCall.isReturnCall
+              ? 'Astrologer is now free and calling you back!'
+              : 'Astrologer is calling for consultation'}
+          </p>
         </div>
 
         <div className="flex items-center justify-center gap-6 pt-2">

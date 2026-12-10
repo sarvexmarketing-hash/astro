@@ -35,7 +35,8 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const { socket, joinConsultation, sendCallInvite, endCall } = useSocket();
   const [astrologer, setAstrologer] = useState<Astrologer | null>(null);
   const [consultation, setConsultation] = useState<Consultation | null>(null);
-  const [callState, setCallState] = useState<"Ringing" | "Connecting" | "Connected" | "Ended">("Ringing");
+  const [callState, setCallState] = useState<"Ringing" | "Queued" | "Connecting" | "Connected" | "Ended">("Ringing");
+  const [queuePosition, setQueuePosition] = useState<number>(1);
   const [callError, setCallError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const [callDuration, setCallDuration] = useState(0);
@@ -56,6 +57,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const peerReadyRef = useRef<boolean>(false);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const isCallEndedRef = useRef<boolean>(false);
+  const isQueuedRef = useRef<boolean>(false);
   const syncTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const userNameRef = useRef<string>(user?.fullName || "Seeker");
   userNameRef.current = user?.fullName || "Seeker";
@@ -131,7 +133,11 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
     const TERMINAL_STATES = new Set(["ENDED", "CANCELLED", "EXPIRED", "REFUNDED"]);
     let isCleanedUp = false;
+    isQueuedRef.current = false;
     setCallError(null);
+    if (isIncoming) {
+      setCallState((prev) => (prev === "Connected" || prev === "Ended" ? prev : "Connecting"));
+    }
 
     const bootstrapCall = async () => {
       try {
@@ -187,6 +193,36 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
         const sessionId = sessionParam || `cses_${cons.id}_${Date.now()}`;
         joinConsultation(cons.id);
+
+        const isBusyQueued =
+          !isIncoming &&
+          cons.state === "REQUESTED" &&
+          Boolean((cons as any)?.astrologer_is_busy || astro?.is_busy);
+
+        if (isBusyQueued) {
+          isQueuedRef.current = true;
+          stopCallRing();
+          setQueuePosition((cons as any)?.queue_position || 1);
+          setCallState("Queued");
+
+          syncTimerRef.current = setInterval(async () => {
+            if (isCleanedUp || isCallEndedRef.current) return;
+            try {
+              const latest = await consultationsService.getById(cons!.id);
+              if (isCleanedUp || isCallEndedRef.current || !latest) return;
+              if (latest.queue_position) setQueuePosition(latest.queue_position);
+              if (TERMINAL_STATES.has(latest.state)) {
+                terminateCallLocally();
+              } else if (!latest.astrologer_is_busy && latest.state === "REQUESTED") {
+                // Keep socket room joined so astrologer's return call_invite arrives immediately
+                socket.emit("join_consultation", { consultationId: cons!.id });
+              }
+            } catch {
+              // ignore transient queue poll error
+            }
+          }, 3000);
+          return;
+        }
 
         if (!isIncoming) {
           sendCallInvite({
@@ -351,13 +387,28 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     bootstrapCall();
 
     const handlePeerAccepted = (payload: any) => {
-      if (isCallEndedRef.current) return;
+      if (isCallEndedRef.current || isQueuedRef.current) return;
       if (payload?.consultationId && payload.consultationId !== activeConsultationIdRef.current) return;
       peerReadyRef.current = true;
       setCallState((prev) => (prev === "Connected" || prev === "Ended" ? prev : "Connecting"));
       if (!isIncoming && webrtcClientRef.current) {
         webrtcClientRef.current.createAndSendOffer(true);
       }
+    };
+
+    const handleCallQueued = (payload: any) => {
+      if (isCallEndedRef.current) return;
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      isQueuedRef.current = true;
+      stopCallRing();
+      setQueuePosition(payload?.queuePosition || 1);
+      setCallState("Queued");
+      if (webrtcClientRef.current) {
+        webrtcClientRef.current.markEnded();
+        webrtcClientRef.current.dispose();
+        webrtcClientRef.current = null;
+      }
+      releaseMediaElements();
     };
 
     const handleCallEnded = (payload: any) => {
@@ -381,6 +432,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     socket.on("call_ready", handlePeerAccepted);
     socket.on("consultation_accepted", handlePeerAccepted);
     socket.on("consultation_started", handlePeerAccepted);
+    socket.on("call_queued", handleCallQueued);
     socket.on("call_end", handleCallEnded);
     socket.on("call_ended", handleCallEnded);
     socket.on("call_reject", handleCallEnded);
@@ -407,6 +459,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       socket.off("call_ready", handlePeerAccepted);
       socket.off("consultation_accepted", handlePeerAccepted);
       socket.off("consultation_started", handlePeerAccepted);
+      socket.off("call_queued", handleCallQueued);
       socket.off("call_end", handleCallEnded);
       socket.off("call_ended", handleCallEnded);
       socket.off("call_reject", handleCallEnded);
@@ -722,6 +775,36 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 </button>
               )}
 
+              {callState === "Queued" && (
+                <div className="mt-4 max-w-sm mx-auto rounded-2xl bg-amber-500/10 border border-amber-400/40 p-4 space-y-3 text-center">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider">
+                    ⏳ In Waiting Queue &bull; Position #{queuePosition}
+                  </div>
+                  <p className="text-xs text-amber-100 leading-relaxed">
+                    <strong>{astrologerName}</strong> is currently in another call. Stay here or browse AstroWave — you will receive a <strong>return call</strong> automatically as soon as they finish.
+                  </p>
+                  <p className="text-[11px] text-emerald-300 font-semibold">
+                    No balance is deducted while waiting in queue.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => router.push("/astrologers")}
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer"
+                    >
+                      Browse While Waiting
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleEndCall}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs cursor-pointer"
+                    >
+                      Leave Queue
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {callState === "Ended" && (
                 <div className="pt-4">
                   <button
@@ -739,7 +822,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       </div>
 
       {/* Bottom Controls Bar */}
-      {callState !== "Ended" && (
+      {callState !== "Ended" && callState !== "Queued" && (
       <div className="relative z-10 w-full max-w-md pb-6 flex items-center justify-around">
         <button
           type="button"

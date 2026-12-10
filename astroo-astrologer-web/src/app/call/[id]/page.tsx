@@ -7,7 +7,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { WebRTCClient } from '../../../lib/webrtc';
-import { stopCallRing } from '../../../lib/call-audio';
+import { startOutgoingRing, stopCallRing } from '../../../lib/call-audio';
 import { formatCustomerDob } from '../../../lib/format-dob';
 import { Consultation } from '../../../lib/types';
 import {
@@ -15,6 +15,7 @@ import {
   MicOff,
   Video,
   VideoOff,
+  Phone,
   PhoneOff,
   Clock,
   Volume2,
@@ -30,13 +31,15 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const searchParams = useSearchParams();
   const rawType = searchParams.get('type') || 'voice';
   const callType: 'voice' | 'video' = rawType === 'video' ? 'video' : 'voice';
+  const isOutbound = searchParams.get('outbound') === 'true';
 
   const router = useRouter();
   const { user, isAuthenticated, isAstrologer, isLoading: authLoading } = useAuth();
-  const { socket, endCall, waitingSeekers, joinConsultation } = useSocket();
+  const { socket, endCall, waitingSeekers, joinConsultation, dismissWaitingSeeker } = useSocket();
 
   const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [callState, setCallState] = useState<'connecting' | 'connected' | 'ended'>('connecting');
+  const [callingBackId, setCallingBackId] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
@@ -56,6 +59,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const recordedChunksRef = useRef<Blob[]>([]);
   const isCallEndedRef = useRef<boolean>(false);
   const readyPingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const peerReadyRef = useRef<boolean>(false);
 
   const unlockRemoteAudio = () => {
     if (callType === 'video' && remoteVideoRef.current) {
@@ -71,9 +75,13 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   };
 
   useEffect(() => {
-    stopCallRing();
+    if (isOutbound && callState === 'connecting' && !isCallEndedRef.current) {
+      startOutgoingRing();
+    } else {
+      stopCallRing();
+    }
     return () => stopCallRing();
-  }, []);
+  }, [isOutbound, callState]);
 
   useEffect(() => {
     if (!authLoading && (!isAuthenticated || !isAstrologer)) {
@@ -139,6 +147,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
     const TERMINAL_STATES = new Set(['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED']);
     let isCleanedUp = false;
     const sessionId = `cses_${consultationId}_${Date.now()}`;
+    peerReadyRef.current = false;
     setMediaError(null);
 
     if (webrtcClientRef.current) {
@@ -151,7 +160,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       sessionId,
       type: callType,
       socket,
-      isInitiator: false,
+      isInitiator: isOutbound,
       currentUserId: user.id,
       onRemoteStream: (stream) => {
         if (isCleanedUp || isCallEndedRef.current) return;
@@ -216,29 +225,75 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           terminateCallLocally();
           return;
         }
-        // Now that WebRTC client & webrtc_offer listener are active and consultation is non-terminal,
-        // signal readiness so caller can immediately send/resend the WebRTC offer.
+        // Now that WebRTC client & signaling listeners are active and consultation is non-terminal:
         joinConsultation(consultationId);
-        socket.emit('call_accept', { consultationId, sessionId });
-        socket.emit('call_ready', { consultationId, sessionId });
 
-        // Fast 800ms readiness heartbeat until SDP offer arrives
-        readyPingTimerRef.current = setInterval(() => {
-          if (isCleanedUp || isCallEndedRef.current || !webrtcClientRef.current) {
-            if (readyPingTimerRef.current) {
-              clearInterval(readyPingTimerRef.current);
-              readyPingTimerRef.current = null;
+        if (isOutbound) {
+          const callerName =
+            (user as any)?.astrologerProfile?.display_name ||
+            (user as any)?.fullName ||
+            (user as any)?.name ||
+            'Astrologer';
+          socket.emit('call_invite', {
+            consultationId,
+            type: callType,
+            sessionId,
+            callerName,
+          });
+
+          let statusTick = 0;
+          readyPingTimerRef.current = setInterval(() => {
+            if (isCleanedUp || isCallEndedRef.current || !webrtcClientRef.current) {
+              if (readyPingTimerRef.current) {
+                clearInterval(readyPingTimerRef.current);
+                readyPingTimerRef.current = null;
+              }
+              return;
             }
-            return;
-          }
-          if (webrtcClientRef.current.hasRemoteDescription()) {
-            if (readyPingTimerRef.current) clearInterval(readyPingTimerRef.current);
-            readyPingTimerRef.current = null;
-            return;
-          }
-          socket.emit('join_consultation', { consultationId });
+            if (webrtcClientRef.current.hasRemoteDescription()) {
+              stopCallRing();
+              if (readyPingTimerRef.current) clearInterval(readyPingTimerRef.current);
+              readyPingTimerRef.current = null;
+              return;
+            }
+            socket.emit('join_consultation', { consultationId });
+            if (peerReadyRef.current) {
+              webrtcClientRef.current.createAndSendOffer(true).catch(() => {});
+            }
+            statusTick += 1;
+            if (statusTick % 3 === 0) {
+              consultationsService
+                .getById(consultationId)
+                .then((fresh) => {
+                  if (fresh?.state && TERMINAL_STATES.has(fresh.state)) {
+                    terminateCallLocally();
+                  }
+                })
+                .catch(() => {});
+            }
+          }, 1000);
+        } else {
+          socket.emit('call_accept', { consultationId, sessionId });
           socket.emit('call_ready', { consultationId, sessionId });
-        }, 800);
+
+          // Fast 800ms readiness heartbeat until SDP offer arrives
+          readyPingTimerRef.current = setInterval(() => {
+            if (isCleanedUp || isCallEndedRef.current || !webrtcClientRef.current) {
+              if (readyPingTimerRef.current) {
+                clearInterval(readyPingTimerRef.current);
+                readyPingTimerRef.current = null;
+              }
+              return;
+            }
+            if (webrtcClientRef.current.hasRemoteDescription()) {
+              if (readyPingTimerRef.current) clearInterval(readyPingTimerRef.current);
+              readyPingTimerRef.current = null;
+              return;
+            }
+            socket.emit('join_consultation', { consultationId });
+            socket.emit('call_ready', { consultationId, sessionId });
+          }, 800);
+        }
 
         if (callType === 'video' && localVideoRef.current) {
           localVideoRef.current.srcObject = localStream;
@@ -279,6 +334,14 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         setMediaError(err?.message || 'Unable to access microphone/camera. Please allow permission in browser settings.');
       });
 
+    const handlePeerAccepted = (payload: any) => {
+      if (!isOutbound) return;
+      if (payload?.consultationId && payload.consultationId !== consultationId) return;
+      peerReadyRef.current = true;
+      stopCallRing();
+      webrtcClientRef.current?.createAndSendOffer(true).catch(() => {});
+    };
+
     const handleCallEnd = (payload: any) => {
       if (payload?.consultationId && payload.consultationId !== consultationId) return;
       socket.emit('leave_consultation', { consultationId });
@@ -288,10 +351,21 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
     const handleSocketReconnect = () => {
       if (isCallEndedRef.current) return;
       joinConsultation(consultationId);
-      socket.emit('call_ready', { consultationId, sessionId });
+      if (isOutbound) {
+        if (peerReadyRef.current) {
+          webrtcClientRef.current?.createAndSendOffer(true).catch(() => {});
+        }
+      } else {
+        socket.emit('call_ready', { consultationId, sessionId });
+      }
     };
 
     socket.on('connect', handleSocketReconnect);
+    socket.on('call_accept', handlePeerAccepted);
+    socket.on('call_accepted', handlePeerAccepted);
+    socket.on('call_ready', handlePeerAccepted);
+    socket.on('consultation_accepted', handlePeerAccepted);
+    socket.on('consultation_started', handlePeerAccepted);
     socket.on('call_end', handleCallEnd);
     socket.on('call_ended', handleCallEnd);
     socket.on('call_reject', handleCallEnd);
@@ -315,6 +389,11 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         clearInterval(timerIntervalRef.current);
       }
       socket.off('connect', handleSocketReconnect);
+      socket.off('call_accept', handlePeerAccepted);
+      socket.off('call_accepted', handlePeerAccepted);
+      socket.off('call_ready', handlePeerAccepted);
+      socket.off('consultation_accepted', handlePeerAccepted);
+      socket.off('consultation_started', handlePeerAccepted);
       socket.off('call_end', handleCallEnd);
       socket.off('call_ended', handleCallEnd);
       socket.off('call_reject', handleCallEnd);
@@ -322,7 +401,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       socket.off('consultation_ended', handleCallEnd);
       socket.off('consultation_cancelled', handleCallEnd);
     };
-  }, [consultationId, user?.id, socket, callType, joinConsultation, retryTick]);
+  }, [consultationId, user?.id, socket, callType, isOutbound, joinConsultation, retryTick]);
 
   useEffect(() => {
     if (!audioPlayBlocked) return;
@@ -425,6 +504,23 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   };
 
   const formattedCustomerDob = formatCustomerDob(consultation?.customer_dob);
+  const nextWaitingSeekers = waitingSeekers.filter((s) => s.consultationId !== consultationId);
+
+  const handleCallBackSeeker = async (seeker: (typeof waitingSeekers)[number]) => {
+    try {
+      setCallingBackId(seeker.consultationId);
+      await consultationsService.accept(seeker.consultationId);
+      dismissWaitingSeeker(seeker.consultationId);
+      if (seeker.type === 'chat') {
+        router.push(`/chat/${seeker.consultationId}`);
+      } else {
+        router.push(`/call/${seeker.consultationId}?type=${seeker.type}&outbound=true`);
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Unable to return call to waiting seeker');
+      setCallingBackId(null);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto min-h-[85vh] flex flex-col justify-between">
@@ -542,6 +638,8 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
                   ? 'Live Audio Consultation In Progress'
                   : iceStatus === 'checking'
                   ? 'Establishing encrypted audio path...'
+                  : isOutbound
+                  ? 'Calling back waiting seeker... Ringing customer phone'
                   : 'Waiting for seeker audio connection...'}
               </p>
               {audioPlayBlocked && (
@@ -579,7 +677,33 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
                 </div>
               </div>
             )}
-            <div className="pt-2">
+            {nextWaitingSeekers.length > 0 && (
+              <div className="max-w-sm w-full bg-amber-500/10 border border-amber-400/30 rounded-2xl p-4 text-left space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  🔔 {nextWaitingSeekers.length} Waiting {nextWaitingSeekers.length === 1 ? 'Seeker' : 'Seekers'} in Queue
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white truncate">{nextWaitingSeekers[0].customerName}</p>
+                    <p className="text-[11px] text-amber-200/80 uppercase">{nextWaitingSeekers[0].type} consultation waiting</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCallBackSeeker(nextWaitingSeekers[0])}
+                    disabled={Boolean(callingBackId)}
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {callingBackId === nextWaitingSeekers[0].consultationId ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Phone className="h-3.5 w-3.5" />
+                    )}
+                    <span>{nextWaitingSeekers[0].type === 'chat' ? 'Start Chat' : 'Call Back Now'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link href="/requests" className="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
                 Back to Queue
               </Link>

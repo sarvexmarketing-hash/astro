@@ -12,6 +12,7 @@ export interface IncomingCallData {
   sessionId: string;
   callerId: string;
   callerName: string;
+  isReturnCall?: boolean;
   type: 'voice' | 'video';
   status: string;
   timestamp: string;
