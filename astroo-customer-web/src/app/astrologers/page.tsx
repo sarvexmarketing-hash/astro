@@ -248,9 +248,35 @@ function AstrologersListContent() {
     };
   }, [socket]);
 
-  // Load Astrologers & Wallet
+  // Load Astrologers & Wallet + silent re-sync on tab switch / focus / periodic poll
   useEffect(() => {
     loadData();
+
+    const silentSync = () => {
+      astrologersService
+        .list({
+          limit: 100,
+          ...(isMuhuratView ? { service: "muhurat", is_muhurat_eligible: true } : {}),
+        })
+        .then((list) => {
+          if (list && list.length > 0) setAstrologers(list);
+        })
+        .catch(() => {});
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") silentSync();
+    };
+
+    window.addEventListener("focus", silentSync);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const pollId = setInterval(silentSync, 20000);
+
+    return () => {
+      window.removeEventListener("focus", silentSync);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      clearInterval(pollId);
+    };
   }, []);
 
   const loadData = async () => {
@@ -380,6 +406,11 @@ function AstrologersListContent() {
 
     if (astro.is_call_enabled === false) {
       alert(`${astro.display_name} is currently available for Live Chat consultations only.`);
+      return;
+    }
+
+    if (!astro.is_online && !astro.is_busy) {
+      alert(`${astro.display_name} is currently offline. Please select an online astrologer for a call.`);
       return;
     }
 
@@ -836,10 +867,12 @@ function AstrologersListContent() {
                         ? "bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed"
                         : astro.is_busy
                         ? "bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300"
-                        : "bg-[#FEF08A] hover:bg-[#FACC15] text-[#78350F] border border-[#F7C93E]"
+                        : astro.is_online
+                        ? "bg-[#FEF08A] hover:bg-[#FACC15] text-[#78350F] border border-[#F7C93E]"
+                        : "bg-zinc-100 hover:bg-zinc-200 text-zinc-600 border border-zinc-200"
                     }`}
                   >
-                    <MessageSquare className="w-3.5 h-3.5 text-[#B45309]" />
+                    <MessageSquare className={`w-3.5 h-3.5 ${astro.is_online || astro.is_busy ? "text-[#B45309]" : "text-zinc-500"}`} />
                     <span>
                       {user?.id === astro.id
                         ? "Your Profile"
@@ -856,18 +889,18 @@ function AstrologersListContent() {
                   {/* Call Button */}
                   <button
                     onClick={() => handleStartCall(astro)}
-                    disabled={user?.id === astro.id || astro.is_call_enabled === false}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl transition-all font-bold text-xs shadow-2xs cursor-pointer active:scale-98 disabled:opacity-50 ${
+                    disabled={user?.id === astro.id || astro.is_call_enabled === false || (!astro.is_online && !astro.is_busy)}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl transition-all font-bold text-xs shadow-2xs active:scale-98 disabled:opacity-60 ${
                       user?.id === astro.id
-                        ? "bg-zinc-100 text-zinc-500 border border-zinc-200"
-                        : astro.is_call_enabled === false
+                        ? "bg-zinc-100 text-zinc-500 border border-zinc-200 cursor-not-allowed"
+                        : astro.is_call_enabled === false || (!astro.is_online && !astro.is_busy)
                         ? "bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed"
                         : astro.is_busy
-                        ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300"
-                        : "bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#15803D] border border-[#86EFAC]"
+                        ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer"
+                        : "bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#15803D] border border-[#86EFAC] cursor-pointer"
                     }`}
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#16A34A]" />
+                    <Phone className={`w-3.5 h-3.5 ${!astro.is_online && !astro.is_busy ? "text-zinc-400" : "text-[#16A34A]"}`} />
                     <span>
                       {user?.id === astro.id
                         ? "Your Profile"
@@ -875,7 +908,9 @@ function AstrologersListContent() {
                         ? "Call Disabled"
                         : astro.is_busy
                         ? "Wait in Queue (Call)"
-                        : "Call"}
+                        : astro.is_online
+                        ? "Call"
+                        : "Offline"}
                     </span>
                   </button>
                 </div>

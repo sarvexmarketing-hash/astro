@@ -145,14 +145,30 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch astrologers from backend
+  // Fetch astrologers from backend + auto-refresh on focus/visibility
   useEffect(() => {
-    astrologersService
-      .list({ limit: 50 })
-      .then((data) => {
-        if (data && data.length > 0) setAstrologers(data);
-      })
-      .catch(() => {});
+    const syncHomeAstrologers = () => {
+      astrologersService
+        .list({ limit: 50 })
+        .then((data) => {
+          if (data && data.length > 0) setAstrologers(data);
+        })
+        .catch(() => {});
+    };
+
+    syncHomeAstrologers();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncHomeAstrologers();
+    };
+    window.addEventListener("focus", syncHomeAstrologers);
+    document.addEventListener("visibilitychange", onVisibility);
+    const pollId = setInterval(syncHomeAstrologers, 30000);
+
+    return () => {
+      window.removeEventListener("focus", syncHomeAstrologers);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(pollId);
+    };
   }, []);
 
   // Real-time presence sync on HomePage
@@ -540,15 +556,28 @@ export default function HomePage() {
                     >
                       {(astro.display_name || 'A').trim().charAt(0).toUpperCase()}
                     </div>
-                    {astro.is_online && (
+                    {astro.is_online ? (
                       <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full" />
+                    ) : (
+                      <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-zinc-400 border-2 border-white rounded-full" />
                     )}
                   </div>
 
                   <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-[#18181B] truncate">
-                      {astro.display_name}
-                    </h4>
+                    <div className="flex items-center gap-1.5">
+                      <h4 className="text-sm font-bold text-[#18181B] truncate">
+                        {astro.display_name}
+                      </h4>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                          astro.is_online
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-zinc-100 text-zinc-500"
+                        }`}
+                      >
+                        {astro.is_online ? "Online" : "Offline"}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-[#71717A] truncate">
                       {astro.specializations?.join(", ") || "Vedic, Kundli, Tarot"}
                     </p>
@@ -569,9 +598,13 @@ export default function HomePage() {
 
                 <Link
                   href={`/chat/${astro.id}`}
-                  className="px-4 py-2 rounded-xl bg-[#FDE047] hover:bg-[#FACC15] text-[#1E1E1E] text-xs font-bold shadow-2xs transition-colors flex-shrink-0"
+                  className={`px-4 py-2 rounded-xl text-xs font-bold shadow-2xs transition-colors flex-shrink-0 ${
+                    astro.is_online
+                      ? "bg-[#FDE047] hover:bg-[#FACC15] text-[#1E1E1E]"
+                      : "bg-zinc-100 hover:bg-zinc-200 text-zinc-600 border border-zinc-200"
+                  }`}
                 >
-                  Chat
+                  {astro.is_online ? "Chat" : "Request"}
                 </Link>
               </div>
             ))}

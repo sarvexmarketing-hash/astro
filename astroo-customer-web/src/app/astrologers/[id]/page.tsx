@@ -38,6 +38,20 @@ export default function AstrologerProfilePage({
 
   useEffect(() => {
     loadData();
+
+    const silentSync = () => {
+      if (!astrologerId) return;
+      astrologersService.getById(astrologerId).then((astro) => setAstrologer(astro)).catch(() => {});
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") silentSync();
+    };
+    window.addEventListener("focus", silentSync);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", silentSync);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [astrologerId]);
 
   useEffect(() => {
@@ -109,6 +123,11 @@ export default function AstrologerProfilePage({
     "Expert Vedic Astrologer specializing in Kundli matching, horoscope reading, and spiritual guidance.";
 
   const handleStartConsultation = (mode: "chat" | "call") => {
+    if (mode === "call" && !astrologer?.is_online && !astrologer?.is_busy) {
+      alert(`${astrologerName} is currently offline and cannot receive calls right now.`);
+      return;
+    }
+
     const rate = mode === "chat" ? chatPricePerMin : callPricePerMin;
     const minRequired = Math.max(100, rate * 5);
 
@@ -274,24 +293,41 @@ export default function AstrologerProfilePage({
               className={`py-3 px-4 rounded-xl border font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-2xs ${
                 astrologer?.is_busy
                   ? "bg-purple-100 hover:bg-purple-200 text-purple-900 border-purple-300"
-                  : "bg-[#FFFBEB] hover:bg-[#FEF3C7] border-[#FDE68A] text-[#18181B]"
+                  : astrologer?.is_online
+                  ? "bg-[#FFFBEB] hover:bg-[#FEF3C7] border-[#FDE68A] text-[#18181B]"
+                  : "bg-zinc-100 hover:bg-zinc-200 border-zinc-200 text-zinc-600"
               }`}
             >
-              <MessageCircle className="w-4 h-4 text-[#D97706]" />
-              <span>{astrologer?.is_busy ? "Wait in Queue (Chat)" : `Start Chat (₹${chatPricePerMin}/m)`}</span>
+              <MessageCircle className={`w-4 h-4 ${astrologer?.is_online || astrologer?.is_busy ? "text-[#D97706]" : "text-zinc-500"}`} />
+              <span>
+                {astrologer?.is_busy
+                  ? "Wait in Queue (Chat)"
+                  : astrologer?.is_online
+                  ? `Start Chat (₹${chatPricePerMin}/m)`
+                  : `Request Chat (₹${chatPricePerMin}/m)`}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => handleStartConsultation("call")}
-              className={`py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-xs ${
+              disabled={!astrologer?.is_online && !astrologer?.is_busy}
+              className={`py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-xs disabled:opacity-60 ${
                 astrologer?.is_busy
                   ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300"
-                  : "bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B]"
+                  : astrologer?.is_online
+                  ? "bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B]"
+                  : "bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed"
               }`}
             >
-              <Phone className="w-4 h-4 text-[#18181B]" />
-              <span>{astrologer?.is_busy ? "Wait in Queue (Call)" : `Start Call (₹${callPricePerMin}/m)`}</span>
+              <Phone className={`w-4 h-4 ${!astrologer?.is_online && !astrologer?.is_busy ? "text-zinc-400" : "text-[#18181B]"}`} />
+              <span>
+                {astrologer?.is_busy
+                  ? "Wait in Queue (Call)"
+                  : astrologer?.is_online
+                  ? `Start Call (₹${callPricePerMin}/m)`
+                  : "Offline (Call Unavailable)"}
+              </span>
             </button>
           </div>
         </div>

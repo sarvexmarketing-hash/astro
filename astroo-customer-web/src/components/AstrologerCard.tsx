@@ -205,48 +205,56 @@ export default function AstrologerCard({ astrologer, onInsufficientBalance }: As
           className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all font-bold text-xs gap-1 cursor-pointer shadow-2xs ${
             astrologer.is_busy && astrologer.active_consultation_type === 'chat'
               ? 'bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300'
-              : 'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border border-[#FDE68A]'
+              : astrologer.is_online || astrologer.is_busy
+              ? 'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border border-[#FDE68A]'
+              : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-600 border border-zinc-200'
           }`}
-          title={astrologer.is_busy ? "Astrologer is in session. Click to join the queue!" : "Start Chat"}
+          title={astrologer.is_busy ? "Astrologer is in session. Click to join the queue!" : astrologer.is_online ? "Start Chat" : "Request Chat"}
         >
           {isInitiating === 'chat' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <MessageSquare className="h-4 w-4 text-[#D97706]" />
+            <MessageSquare className={`h-4 w-4 ${astrologer.is_online || astrologer.is_busy ? 'text-[#D97706]' : 'text-zinc-500'}`} />
           )}
-          <span>{astrologer.is_busy ? 'Wait in Queue' : 'Chat'}</span>
+          <span>{astrologer.is_busy ? 'Wait in Queue' : astrologer.is_online ? 'Chat' : 'Request Chat'}</span>
         </button>
 
         <button
           onClick={() => handleStartConsultation('call')}
-          disabled={Boolean(isInitiating)}
-          className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all font-bold text-xs gap-1 cursor-pointer shadow-2xs ${
-            astrologer.is_busy && astrologer.active_consultation_type === 'call'
-              ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
-              : 'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border border-[#FDE68A]'
+          disabled={Boolean(isInitiating) || (!astrologer.is_online && !astrologer.is_busy)}
+          className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all font-bold text-xs gap-1 shadow-2xs disabled:opacity-60 ${
+            !astrologer.is_online && !astrologer.is_busy
+              ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
+              : astrologer.is_busy && astrologer.active_consultation_type === 'call'
+              ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer'
+              : 'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border border-[#FDE68A] cursor-pointer'
           }`}
-          title={astrologer.is_busy ? "Astrologer is on call. Click to join the queue!" : "Start Call"}
+          title={astrologer.is_busy ? "Astrologer is on call. Click to join the queue!" : astrologer.is_online ? "Start Call" : "Astrologer is offline"}
         >
           {isInitiating === 'call' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Phone className="h-4 w-4 text-[#16A34A]" />
+            <Phone className={`h-4 w-4 ${!astrologer.is_online && !astrologer.is_busy ? 'text-zinc-400' : 'text-[#16A34A]'}`} />
           )}
-          <span>{astrologer.is_busy ? 'Wait in Queue' : 'Call'}</span>
+          <span>{astrologer.is_busy ? 'Wait in Queue' : astrologer.is_online ? 'Call' : 'Offline'}</span>
         </button>
 
         <button
           onClick={() => handleStartConsultation('video')}
-          disabled={Boolean(isInitiating)}
-          className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border border-[#FDE68A] transition-all font-bold text-xs gap-1 cursor-pointer shadow-2xs"
-          title={astrologer.is_busy ? "Click to join waiting queue" : "Start Video Call"}
+          disabled={Boolean(isInitiating) || (!astrologer.is_online && !astrologer.is_busy)}
+          className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all font-bold text-xs gap-1 shadow-2xs disabled:opacity-60 ${
+            !astrologer.is_online && !astrologer.is_busy
+              ? 'bg-zinc-100 text-zinc-400 border-zinc-200 cursor-not-allowed'
+              : 'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#78350F] border-[#FDE68A] cursor-pointer'
+          }`}
+          title={astrologer.is_busy ? "Click to join waiting queue" : astrologer.is_online ? "Start Video Call" : "Astrologer is offline"}
         >
           {isInitiating === 'video' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Video className="h-4 w-4 text-[#A21CAF]" />
+            <Video className={`h-4 w-4 ${!astrologer.is_online && !astrologer.is_busy ? 'text-zinc-400' : 'text-[#A21CAF]'}`} />
           )}
-          <span>{astrologer.is_busy ? 'Wait in Queue' : 'Video'}</span>
+          <span>{astrologer.is_busy ? 'Wait in Queue' : astrologer.is_online ? 'Video' : 'Offline'}</span>
         </button>
       </div>
     </div>

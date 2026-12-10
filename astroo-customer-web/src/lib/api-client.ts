@@ -46,6 +46,7 @@ async function request<T = any>(endpoint: string, options: RequestInit = {}): Pr
   const url = endpoint.startsWith('http') ? endpoint : `${base}${cleanEndpoint}`;
 
   const response = await fetch(url, {
+    cache: 'no-store',
     ...options,
     headers,
   });
