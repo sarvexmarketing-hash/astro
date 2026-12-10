@@ -165,18 +165,69 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
         }
       };
 
-      const handleEnded = () => {
-        setConsultation((prev) => prev ? { ...prev, state: 'ENDED' } : null);
+      const handleEnded = (payload?: any) => {
+        const cId = payload?.consultationId || payload?.id;
+        if (cId && cId !== consultationId) return;
+        setShowEndConfirm(false);
+        setConsultation((prev) => (prev ? { ...prev, state: 'ENDED' } : prev));
+        if (payload && (payload.grossAmount !== undefined || payload.astrologerEarnings !== undefined)) {
+          setEndedSummary((prev: any) => prev || payload);
+        } else {
+          consultationsService
+            .getById(consultationId)
+            .then((latest) => {
+              if (!latest) return;
+              setConsultation(latest);
+              const gross = Number(latest.total_amount || 0);
+              const net =
+                latest.astrologer_earnings !== undefined && latest.astrologer_earnings !== null
+                  ? Number(latest.astrologer_earnings)
+                  : Number((gross * 0.25).toFixed(2));
+              setEndedSummary((prev: any) =>
+                prev || {
+                  billedDurationSeconds: latest.total_duration_seconds ?? 0,
+                  billedMinutes: Number(((latest.total_duration_seconds ?? 0) / 60).toFixed(2)),
+                  grossAmount: gross,
+                  astrologerEarnings: net,
+                }
+              );
+            })
+            .catch(() => {});
+        }
+      };
+
+      const handleActivated = (payload?: any) => {
+        const cId = payload?.consultationId || payload?.id;
+        if (cId && cId !== consultationId) return;
+        setConsultation((prev) =>
+          prev
+            ? {
+                ...prev,
+                state: 'ACTIVE',
+                astrologer_joined_at: payload?.astrologerJoinedAt || prev.astrologer_joined_at || new Date().toISOString(),
+              }
+            : prev
+        );
       };
 
       socket.on('chat_message', handleNewMessage);
       socket.on('consultation_tick', handleTick);
+      socket.on('astrologer_joined', handleActivated);
+      socket.on('consultation_started', handleActivated);
+      socket.on('consultation_ended', handleEnded);
+      socket.on('consultation_cancelled', handleEnded);
+      socket.on('insufficient_balance', handleEnded);
       socket.on('call_ended', handleEnded);
       socket.on('call_end', handleEnded);
 
       return () => {
         socket.off('chat_message', handleNewMessage);
         socket.off('consultation_tick', handleTick);
+        socket.off('astrologer_joined', handleActivated);
+        socket.off('consultation_started', handleActivated);
+        socket.off('consultation_ended', handleEnded);
+        socket.off('consultation_cancelled', handleEnded);
+        socket.off('insufficient_balance', handleEnded);
         socket.off('call_ended', handleEnded);
         socket.off('call_end', handleEnded);
         socket.off('connect', reJoin);
@@ -185,15 +236,55 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
     }
   }, [consultationId, user?.id, socket]);
 
-  // Per-second wall-clock timer increment if active
+  // Fallback status sync every 3s while chat is active so customer cancel/end stops astrologer chat even if a socket event drops
   useEffect(() => {
-    if (consultation && !['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(consultation.state)) {
+    if (!consultationId || !consultation || ['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(consultation.state)) {
+      return;
+    }
+
+    const pollStatus = async () => {
+      try {
+        const latest = await consultationsService.getById(consultationId);
+        if (!latest) return;
+        if (['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(latest.state)) {
+          setShowEndConfirm(false);
+          setConsultation(latest);
+          const gross = Number(latest.total_amount || 0);
+          const net =
+            latest.astrologer_earnings !== undefined && latest.astrologer_earnings !== null
+              ? Number(latest.astrologer_earnings)
+              : Number((gross * 0.25).toFixed(2));
+          setEndedSummary((prev: any) =>
+            prev || {
+              billedDurationSeconds: latest.total_duration_seconds ?? 0,
+              billedMinutes: Number(((latest.total_duration_seconds ?? 0) / 60).toFixed(2)),
+              grossAmount: gross,
+              astrologerEarnings: net,
+            }
+          );
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    };
+
+    const intervalId = setInterval(pollStatus, 3000);
+    window.addEventListener('focus', pollStatus);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', pollStatus);
+    };
+  }, [consultationId, consultation?.state]);
+
+  // Per-second wall-clock timer increment strictly while consultation is ACTIVE and astrologer joined
+  useEffect(() => {
+    if (consultation?.state === 'ACTIVE' && consultation?.astrologer_joined_at) {
       const timer = setInterval(() => {
         setElapsedSeconds((prev) => prev + 1);
       }, 1000);
       return () => clearInterval(timer);
     }
-  }, [consultation?.state]);
+  }, [consultation?.state, consultation?.astrologer_joined_at]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

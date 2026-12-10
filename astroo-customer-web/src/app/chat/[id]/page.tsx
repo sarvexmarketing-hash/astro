@@ -58,6 +58,14 @@ export default function ChatScreenPage({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  const hasEndedRef = useRef<boolean>(false);
+  const activeConsIdRef = useRef<string | null>(null);
+  const joinedRef = useRef<boolean>(false);
+  const durationRef = useRef<number>(0);
+
+  activeConsIdRef.current = consultation?.id || null;
+  joinedRef.current = hasAstrologerJoined;
+  durationRef.current = sessionDuration;
 
   const ratePerMin = astrologer?.per_minute_rate || 25;
   const astrologerName = astrologer?.display_name || "Astrologer";
@@ -293,10 +301,15 @@ export default function ChatScreenPage({
       });
     };
 
-    socket.on("chat_message", handleNewMessage);
-    socket.on("consultation_ended", () => {
+    const handleConsultationEnded = (payload?: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      hasEndedRef.current = true;
       router.push("/astrologers");
-    });
+    };
+
+    socket.on("chat_message", handleNewMessage);
+    socket.on("consultation_ended", handleConsultationEnded);
+    socket.on("consultation_cancelled", handleConsultationEnded);
 
     const handleAstrologerJoined = (payload: any) => {
       if (
@@ -381,7 +394,10 @@ export default function ChatScreenPage({
     socket.on("consultation_tick", handleConsultationTick);
 
     return () => {
+      socket.emit("leave_consultation", { consultationId: consultation.id });
       socket.off("chat_message", handleNewMessage);
+      socket.off("consultation_ended", handleConsultationEnded);
+      socket.off("consultation_cancelled", handleConsultationEnded);
       socket.off("astrologer_joined", handleAstrologerJoined);
       socket.off("user_joined_room", handleUserJoinedRoom);
       socket.off("consultation_status", handleConsultationStatus);
@@ -391,6 +407,26 @@ export default function ChatScreenPage({
       socket.off("connect", joinRoom);
     };
   }, [socket, consultation?.id, astrologerId, astrologerName]);
+
+  // Cancel / end active chat if customer navigates back or closes tab
+  useEffect(() => {
+    const handleAbandonChat = () => {
+      const consId = activeConsIdRef.current;
+      if (!consId || hasEndedRef.current) return;
+      hasEndedRef.current = true;
+      if (socket) {
+        socket.emit("leave_consultation", { consultationId: consId });
+      }
+      consultationsService.end(consId, joinedRef.current ? durationRef.current : 0).catch(() => {});
+    };
+
+    window.addEventListener("popstate", handleAbandonChat);
+    window.addEventListener("pagehide", handleAbandonChat);
+    return () => {
+      window.removeEventListener("popstate", handleAbandonChat);
+      window.removeEventListener("pagehide", handleAbandonChat);
+    };
+  }, [socket]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -468,8 +504,12 @@ export default function ChatScreenPage({
   };
 
   const handleEndSession = async () => {
-    if (consultation?.id) {
+    if (consultation?.id && !hasEndedRef.current) {
+      hasEndedRef.current = true;
       try {
+        if (socket) {
+          socket.emit("leave_consultation", { consultationId: consultation.id });
+        }
         await consultationsService.end(consultation.id, hasAstrologerJoined ? sessionDuration : 0);
       } catch (err) {
         console.error("Error ending session:", err);
