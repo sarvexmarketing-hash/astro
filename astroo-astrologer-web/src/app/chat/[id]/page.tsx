@@ -8,6 +8,7 @@ import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { Consultation, ChatMessage } from '../../../lib/types';
 import { formatCustomerDob } from '../../../lib/format-dob';
+import { compressChatPhoto, resolveChatMediaUrl } from '../../../lib/chat-media';
 import {
   Send,
   ArrowLeft,
@@ -136,14 +137,16 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
               return next;
             }
 
-            // 3. Deduplicate recent duplicate from same sender
+            // 3. Deduplicate recent duplicate from same sender (never deduplicate distinct photos)
+            const msgMedia = (msg.mediaUrl || msg.media_url || '') as string;
             const isDup = prev.some((m) => {
               const mAny = m as any;
               const sameSender =
                 ((m.senderId || mAny.sender_id) && (m.senderId || mAny.sender_id) === (msg.senderId || msg.sender_id)) ||
                 ((m.senderRole || mAny.sender_role) && (m.senderRole || mAny.sender_role) === (msg.senderRole || msg.sender_role));
               const sameContent = (m.content || m.text) === (msg.content || msg.text);
-              if (sameSender && sameContent) {
+              const existingMedia = (m.mediaUrl || mAny.media_url || '') as string;
+              if (sameSender && sameContent && existingMedia === msgMedia) {
                 const diff = Math.abs(
                   new Date(m.createdAt || mAny.created_at || Date.now()).getTime() -
                   new Date(msg.createdAt || msg.created_at || Date.now()).getTime()
@@ -244,7 +247,26 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
 
     const pollStatus = async () => {
       try {
-        const latest = await consultationsService.getById(consultationId);
+        const [latest, latestMessages] = await Promise.all([
+          consultationsService.getById(consultationId).catch(() => null),
+          consultationsService.getMessages(consultationId).catch(() => null),
+        ]);
+
+        if (Array.isArray(latestMessages) && latestMessages.length > 0) {
+          setMessages((prev) => {
+            let next = prev;
+            for (const m of latestMessages) {
+              const id = m.id || (m as any)._id;
+              if (id && next.some((existing) => (existing.id || (existing as any)._id) === id)) {
+                continue;
+              }
+              if (next === prev) next = [...prev];
+              next.push(m);
+            }
+            return next;
+          });
+        }
+
         if (!latest) return;
         if (['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(latest.state)) {
           setShowEndConfirm(false);
@@ -290,15 +312,20 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
-  const handlePhotoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPendingPhoto(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressChatPhoto(file, 1400, 0.82);
+      setPendingPhoto(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setPendingPhoto(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
     e.target.value = '';
   };
 
@@ -329,18 +356,8 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
 
     setMessages((prev) => [...prev, optimisticMessage]);
 
-    // 1. Emit via socket if connected
-    if (socket && socket.connected) {
-      sendMessage({
-        consultationId,
-        recipientId: consultation.user_id,
-        content: effectiveText,
-        mediaUrl: activePhoto || undefined,
-        messageType: activePhoto ? 'image' : 'text',
-        id: tempId,
-      });
-    } else {
-      // 2. Fallback to HTTP only if socket is offline
+    // Use HTTP POST /chat/send reliably for photo attachments or when socket is disconnected
+    if (activePhoto || !socket || !socket.connected) {
       try {
         await consultationsService.sendMessage({
           consultationId,
@@ -351,9 +368,18 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
           id: tempId,
         });
       } catch (err) {
-        console.warn('HTTP fallback delivery notice:', err);
+        console.warn('HTTP chat delivery notice:', err);
       }
+      return;
     }
+
+    sendMessage({
+      consultationId,
+      recipientId: consultation.user_id,
+      content: effectiveText,
+      messageType: 'text',
+      id: tempId,
+    });
   };
 
   const handleQuickChip = (text: string) => {
@@ -425,7 +451,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                   Live Vedic Chat Consultation
                 </p>
                 {formattedCustomerDob && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold whitespace-nowrap shrink-0">
                     🎂 DOB: {formattedCustomerDob}
                   </span>
                 )}
@@ -589,9 +615,9 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                   {(msg.mediaUrl || (msg as any).media_url) && (
                     <div className="relative mb-2 overflow-hidden rounded-xl bg-black/10 group cursor-pointer">
                       <img
-                        src={msg.mediaUrl || (msg as any).media_url}
+                        src={resolveChatMediaUrl(msg.mediaUrl || (msg as any).media_url)}
                         alt="Seeker Palm Photo"
-                        onClick={() => setSelectedImageModal(msg.mediaUrl || (msg as any).media_url)}
+                        onClick={() => setSelectedImageModal(resolveChatMediaUrl(msg.mediaUrl || (msg as any).media_url) || null)}
                         className="max-h-72 sm:max-h-96 w-full object-contain rounded-xl hover:opacity-95 transition-opacity"
                       />
                       <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-md">

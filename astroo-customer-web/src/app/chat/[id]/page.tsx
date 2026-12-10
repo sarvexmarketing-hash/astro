@@ -7,6 +7,7 @@ import { consultationsService } from "@/services/consultations";
 import { useSocket } from "@/context/SocketContext";
 import { useAuth } from "@/context/AuthContext";
 import { Astrologer, Consultation } from "@/lib/types";
+import { compressChatPhoto, resolveChatMediaUrl } from "@/lib/chat-media";
 import {
   ArrowLeft,
   Phone,
@@ -166,7 +167,7 @@ export default function ChatScreenPage({
           return {
             id: m.id || m._id || String(Date.now()),
             text: m.content || m.text || "",
-            mediaUrl: m.mediaUrl || m.media_url,
+            mediaUrl: resolveChatMediaUrl(m.mediaUrl || m.media_url),
             messageType: m.messageType || m.message_type || (m.mediaUrl || m.media_url ? "image" : "text"),
             isFromUser: isFromMe,
             isSystem: isSystemMsg,
@@ -262,6 +263,7 @@ export default function ChatScreenPage({
             next[optIndex] = {
               ...next[optIndex],
               id: payloadId || next[optIndex].id,
+              mediaUrl: resolveChatMediaUrl(payload.mediaUrl || payload.media_url) || next[optIndex].mediaUrl,
               status: "SENT",
               timestamp: payload.timestamp || payload.createdAt || next[optIndex].timestamp,
             };
@@ -270,11 +272,12 @@ export default function ChatScreenPage({
         }
 
         // Deduplicate against recent message from same participant
+        const resolvedIncomingMedia = resolveChatMediaUrl(payload.mediaUrl || payload.media_url) || "";
         const isDup = prev.some((m) => {
           if (
             m.isFromUser === isFromMe &&
             m.text?.trim() === (payload.text || payload.content)?.trim() &&
-            (m.mediaUrl || '') === (payload.mediaUrl || payload.media_url || '')
+            (resolveChatMediaUrl(m.mediaUrl) || "") === resolvedIncomingMedia
           ) {
             const diff = Math.abs(
               new Date(m.timestamp || Date.now()).getTime() -
@@ -291,7 +294,7 @@ export default function ChatScreenPage({
           {
             id: payloadId || `msg_${Date.now()}`,
             text: payload.text || payload.content || (payload.mediaUrl || payload.media_url ? "📷 Palm Photo" : ""),
-            mediaUrl: payload.mediaUrl || payload.media_url,
+            mediaUrl: resolvedIncomingMedia || undefined,
             messageType: payload.messageType || payload.message_type || (payload.mediaUrl || payload.media_url ? "image" : "text"),
             isFromUser: isFromMe,
             timestamp: payload.timestamp || payload.createdAt || new Date().toISOString(),
@@ -432,15 +435,20 @@ export default function ChatScreenPage({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  const handlePhotoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPendingPhoto(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressChatPhoto(file, 1400, 0.82);
+      setPendingPhoto(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setPendingPhoto(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
     e.target.value = "";
   };
 
@@ -466,25 +474,9 @@ export default function ChatScreenPage({
     setMessageText("");
     setPendingPhoto(null);
 
-    // 1. Instant Socket.IO emission to room and astrologer if connected
-    if (socket && isConnected) {
-      socket.emit("send_message", {
-        consultationId: consultation.id,
-        recipientId: astrologerId,
-        content: effectiveText,
-        mediaUrl: activePhoto || undefined,
-        messageType: activePhoto ? "image" : "text",
-        id: msgId,
-      });
-      setTimeout(() => {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === msgId ? { ...m, status: "SENT" } : m))
-        );
-      }, 300);
-    } else {
-      // 2. HTTP persistence fallback only if socket is offline
+    const sendViaHttpFallback = async () => {
       try {
-        await consultationsService.sendMessage({
+        const sent = await consultationsService.sendMessage({
           consultationId: consultation.id,
           recipientId: astrologerId,
           content: effectiveText,
@@ -492,15 +484,65 @@ export default function ChatScreenPage({
           messageType: activePhoto ? "image" : "text",
           id: msgId,
         });
+        const persistedUrl = resolveChatMediaUrl((sent as any)?.mediaUrl || (sent as any)?.media_url);
         setMessages((prev) =>
-          prev.map((m) => (m.id === msgId ? { ...m, status: "SENT" } : m))
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  id: (sent as any)?.id || m.id,
+                  mediaUrl: persistedUrl || m.mediaUrl,
+                  status: "SENT",
+                }
+              : m
+          )
         );
       } catch {
         setMessages((prev) =>
           prev.map((m) => (m.id === msgId ? { ...m, status: "FAILED" } : m))
         );
       }
+    };
+
+    // Always send photo attachments via HTTP POST /chat/send so server stores image & broadcasts reliably
+    if (activePhoto || !socket || !isConnected) {
+      await sendViaHttpFallback();
+      return;
     }
+
+    // Text messages over Socket.IO with explicit ack + HTTP fallback on timeout/failure
+    let ackSettled = false;
+    const ackTimer = setTimeout(() => {
+      if (!ackSettled) {
+        ackSettled = true;
+        sendViaHttpFallback();
+      }
+    }, 2500);
+
+    socket.emit(
+      "send_message",
+      {
+        consultationId: consultation.id,
+        recipientId: astrologerId,
+        content: effectiveText,
+        messageType: "text",
+        id: msgId,
+      },
+      (ack: any) => {
+        if (ackSettled) return;
+        ackSettled = true;
+        clearTimeout(ackTimer);
+        if (ack?.success) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId ? { ...m, id: ack?.message?.id || m.id, status: "SENT" } : m
+            )
+          );
+        } else {
+          sendViaHttpFallback();
+        }
+      }
+    );
   };
 
   const handleEndSession = async () => {
@@ -766,9 +808,9 @@ export default function ChatScreenPage({
                   {message.mediaUrl && (
                     <div className="relative mb-2 overflow-hidden rounded-xl bg-black/10 group cursor-pointer">
                       <img
-                        src={message.mediaUrl}
+                        src={resolveChatMediaUrl(message.mediaUrl)}
                         alt="Palm Photo"
-                        onClick={() => setSelectedImageModal(message.mediaUrl!)}
+                        onClick={() => setSelectedImageModal(resolveChatMediaUrl(message.mediaUrl) || null)}
                         className="max-h-64 sm:max-h-80 w-full object-contain rounded-xl hover:opacity-95 transition-opacity"
                       />
                       <div className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1 opacity-80 group-hover:opacity-100">
