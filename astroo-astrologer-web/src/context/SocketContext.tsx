@@ -69,6 +69,15 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [approvalAlert, setApprovalAlert] = useState<{ title: string; message: string; link?: string } | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const endedCallIdsRef = useRef<Set<string>>(new Set());
+
+  const markConsultationEndedLocally = useCallback((consultationId?: string) => {
+    if (!consultationId) return;
+    if (endedCallIdsRef.current.size > 500) {
+      endedCallIdsRef.current.clear();
+    }
+    endedCallIdsRef.current.add(consultationId);
+  }, []);
 
   useEffect(() => installCallAudioUnlockListeners(), []);
 
@@ -154,6 +163,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     // Realtime Incoming Consultation Request (from Customer)
     const handleIncomingRequest = (req: IncomingConsultationRequest) => {
+      if (req?.consultationId && endedCallIdsRef.current.has(req.consultationId)) return;
       // If currently engaged in active call or chat page, also add to waiting queue reminder
       if (typeof window !== 'undefined') {
         const path = window.location.pathname;
@@ -181,6 +191,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     // Explicit User Waiting Alert (when astrologer is already busy/in consultation)
     const handleWaitingAlert = (seeker: WaitingSeeker) => {
+      if (seeker?.consultationId && endedCallIdsRef.current.has(seeker.consultationId)) return;
       setWaitingSeekers((prev) => {
         if (prev.some((s) => s.consultationId === seeker.consultationId)) return prev;
         return [...prev, seeker];
@@ -193,6 +204,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const handleCallOrConsultationDismiss = (data: any) => {
       const cId = data?.consultationId || data?.id;
       if (cId) {
+        markConsultationEndedLocally(cId);
         setWaitingSeekers((prev) => prev.filter((s) => s.consultationId !== cId));
         setIncomingCall((prev) => (prev && prev.consultationId === cId ? null : prev));
         setIncomingRequest((prev) => (prev && prev.consultationId === cId ? null : prev));
@@ -215,6 +227,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     // Realtime Incoming WebRTC Voice / Video Call
     const handleIncomingCall = (call: IncomingCallData) => {
+      if (call?.consultationId && endedCallIdsRef.current.has(call.consultationId)) return;
       if (call.callerId !== user?.id) {
         setIncomingCall(call);
         setIncomingRequest((prev) => (prev?.consultationId === call.consultationId ? null : prev));
@@ -301,18 +314,20 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const rejectCall = useCallback((data: { consultationId: string; sessionId: string; reason?: string }) => {
+    markConsultationEndedLocally(data.consultationId);
     if (socketRef.current) {
       socketRef.current.emit('call_reject', data);
     }
     setIncomingCall(null);
     setIncomingRequest((prev) => (prev?.consultationId === data.consultationId ? null : prev));
-  }, []);
+  }, [markConsultationEndedLocally]);
 
   const endCall = useCallback((data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
+    markConsultationEndedLocally(data.consultationId);
     if (socketRef.current) {
       socketRef.current.emit('call_end', data);
     }
-  }, []);
+  }, [markConsultationEndedLocally]);
 
   return (
     <SocketContext.Provider

@@ -55,6 +55,10 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const activeConsultationIdRef = useRef<string | null>(null);
   const peerReadyRef = useRef<boolean>(false);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  const isCallEndedRef = useRef<boolean>(false);
+  const syncTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const userNameRef = useRef<string>(user?.fullName || "Seeker");
+  userNameRef.current = user?.fullName || "Seeker";
 
   const unlockRemoteAudio = () => {
     const audioEl = remoteAudioRef.current;
@@ -105,22 +109,40 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     }
   };
 
-  useEffect(() => {
-    if (!targetId || !socket) return;
+  const terminateCallLocally = () => {
+    isCallEndedRef.current = true;
+    stopCallRing();
+    if (syncTimerRef.current) {
+      clearInterval(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    stopRecorderCleanup();
+    if (webrtcClientRef.current) {
+      webrtcClientRef.current.markEnded();
+      webrtcClientRef.current.dispose();
+      webrtcClientRef.current = null;
+    }
+    releaseMediaElements();
+    setCallState("Ended");
+  };
 
+  useEffect(() => {
+    if (!targetId || !socket || isCallEndedRef.current) return;
+
+    const TERMINAL_STATES = new Set(["ENDED", "CANCELLED", "EXPIRED", "REFUNDED"]);
     let isCleanedUp = false;
-    let syncTimer: ReturnType<typeof setInterval> | null = null;
     setCallError(null);
 
     const bootstrapCall = async () => {
       try {
+        if (isCallEndedRef.current) return;
         let cons: Consultation | null = consultation;
         let astro: Astrologer | null = astrologer;
 
         if (!cons?.id) {
           if (isCaller || isIncoming) {
             cons = await consultationsService.getById(targetId);
-            if (isCleanedUp) return;
+            if (isCleanedUp || isCallEndedRef.current) return;
             if (cons?.astrologer_id) {
               astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
             }
@@ -135,7 +157,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 })
                 .catch(() => null),
             ]);
-            if (isCleanedUp) return;
+            if (isCleanedUp || isCallEndedRef.current) return;
 
             astro = fetchedAstro;
             if (requestedCons?.id) {
@@ -149,7 +171,16 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           }
         }
 
-        if (isCleanedUp || !cons?.id) return;
+        if (isCleanedUp || isCallEndedRef.current || !cons?.id) return;
+
+        if (TERMINAL_STATES.has(cons.state)) {
+          setAstrologer(astro);
+          setConsultation(cons);
+          activeConsultationIdRef.current = cons.id;
+          terminateCallLocally();
+          return;
+        }
+
         setAstrologer(astro);
         setConsultation(cons);
         activeConsultationIdRef.current = cons.id;
@@ -162,7 +193,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             consultationId: cons.id,
             type: isVideo ? "video" : "voice",
             sessionId,
-            callerName: user?.fullName || "Seeker",
+            callerName: userNameRef.current,
           });
         }
 
@@ -201,7 +232,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             }
           },
           onIceConnectionStateChange: (ice) => {
-            if (isCleanedUp) return;
+            if (isCleanedUp || isCallEndedRef.current) return;
             setIceStatus(ice);
             if (ice === "connected" || ice === "completed") {
               setCallState("Connected");
@@ -214,13 +245,15 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             }
           },
           onConnectionStateChange: (state) => {
-            if (isCleanedUp) return;
+            if (isCleanedUp || isCallEndedRef.current) return;
             if (state === "connected") {
               setCallState("Connected");
               socket.emit("call_connected", { consultationId: cons.id, sessionId });
               unlockRemoteAudio();
             }
-            if (state === "closed") setCallState("Ended");
+            if (state === "closed") {
+              terminateCallLocally();
+            }
           },
         });
 
@@ -241,11 +274,17 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
         // Periodic fallback sync while waiting for answer (handles missed socket alerts or reconnects)
         if (!isIncoming) {
-          syncTimer = setInterval(async () => {
-            if (isCleanedUp || !webrtcClientRef.current) return;
+          syncTimerRef.current = setInterval(async () => {
+            if (isCleanedUp || isCallEndedRef.current || !webrtcClientRef.current) {
+              if (syncTimerRef.current) {
+                clearInterval(syncTimerRef.current);
+                syncTimerRef.current = null;
+              }
+              return;
+            }
             if (webrtcClientRef.current.hasRemoteDescription()) {
-              if (syncTimer) clearInterval(syncTimer);
-              syncTimer = null;
+              if (syncTimerRef.current) clearInterval(syncTimerRef.current);
+              syncTimerRef.current = null;
               return;
             }
             socket.emit("join_consultation", { consultationId: cons.id });
@@ -254,15 +293,13 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             } else {
               try {
                 const latest = await consultationsService.getById(cons.id);
-                if (isCleanedUp) return;
-                if (latest?.state === "ACCEPTED" || latest?.state === "ACTIVE") {
+                if (isCleanedUp || isCallEndedRef.current) return;
+                if (latest?.state && TERMINAL_STATES.has(latest.state)) {
+                  terminateCallLocally();
+                } else if (latest?.state === "ACCEPTED" || latest?.state === "ACTIVE") {
                   peerReadyRef.current = true;
-                  setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
+                  setCallState((prev) => (prev === "Connected" || prev === "Ended" ? prev : "Connecting"));
                   await webrtcClientRef.current?.createAndSendOffer(true);
-                } else if (latest?.state === "ENDED" || latest?.state === "CANCELLED") {
-                  setCallState("Ended");
-                  if (syncTimer) clearInterval(syncTimer);
-                  syncTimer = null;
                 }
               } catch {
                 // ignore transient poll errors
@@ -314,26 +351,25 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     bootstrapCall();
 
     const handlePeerAccepted = (payload: any) => {
+      if (isCallEndedRef.current) return;
       if (payload?.consultationId && payload.consultationId !== activeConsultationIdRef.current) return;
       peerReadyRef.current = true;
-      setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
+      setCallState((prev) => (prev === "Connected" || prev === "Ended" ? prev : "Connecting"));
       if (!isIncoming && webrtcClientRef.current) {
         webrtcClientRef.current.createAndSendOffer(true);
       }
     };
 
     const handleCallEnded = (payload: any) => {
-      if (payload?.consultationId && payload.consultationId !== activeConsultationIdRef.current) return;
-      setCallState("Ended");
-      stopRecorderCleanup();
-      if (webrtcClientRef.current) {
-        webrtcClientRef.current.dispose();
-        webrtcClientRef.current = null;
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      if (activeConsultationIdRef.current) {
+        socket.emit("leave_consultation", { consultationId: activeConsultationIdRef.current });
       }
-      releaseMediaElements();
+      terminateCallLocally();
     };
 
     const handleSocketReconnect = () => {
+      if (isCallEndedRef.current) return;
       if (activeConsultationIdRef.current) {
         joinConsultation(activeConsultationIdRef.current);
       }
@@ -347,12 +383,18 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     socket.on("consultation_started", handlePeerAccepted);
     socket.on("call_end", handleCallEnded);
     socket.on("call_ended", handleCallEnded);
+    socket.on("call_reject", handleCallEnded);
     socket.on("call_rejected", handleCallEnded);
+    socket.on("consultation_ended", handleCallEnded);
+    socket.on("consultation_cancelled", handleCallEnded);
 
     return () => {
       isCleanedUp = true;
       peerReadyRef.current = false;
-      if (syncTimer) clearInterval(syncTimer);
+      if (syncTimerRef.current) {
+        clearInterval(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       stopRecorderCleanup();
       if (webrtcClientRef.current) {
         webrtcClientRef.current.dispose();
@@ -367,9 +409,12 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       socket.off("consultation_started", handlePeerAccepted);
       socket.off("call_end", handleCallEnded);
       socket.off("call_ended", handleCallEnded);
+      socket.off("call_reject", handleCallEnded);
       socket.off("call_rejected", handleCallEnded);
+      socket.off("consultation_ended", handleCallEnded);
+      socket.off("consultation_cancelled", handleCallEnded);
     };
-  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, user?.fullName, joinConsultation, sendCallInvite, sessionParam, retryTick]);
+  }, [targetId, socket, isCaller, isIncoming, isVideo, callType, user?.id, joinConsultation, sendCallInvite, sessionParam, retryTick]);
 
   useEffect(() => {
     if (!audioPlayBlocked) return;
@@ -393,13 +438,15 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     };
   }, [isIncoming, callState]);
 
-  // Cancel active ringing call if user presses browser Back or closes tab before answer
+  // Cancel active ringing/connecting call if user presses browser Back or closes tab before answer
   useEffect(() => {
-    if (isIncoming || callState !== "Ringing") return;
+    if (isIncoming || isCallEndedRef.current || (callState !== "Ringing" && callState !== "Connecting")) return;
 
     const handleAbandonCall = () => {
+      if (isCallEndedRef.current) return;
       const consId = activeConsultationIdRef.current;
       if (!consId) return;
+      isCallEndedRef.current = true;
       stopCallRing();
       endCall({
         consultationId: consId,
@@ -431,7 +478,16 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   }, [callState]);
 
   const handleEndCall = async () => {
+    if (isCallEndedRef.current && callState === "Ended") {
+      router.push("/astrologers");
+      return;
+    }
+    isCallEndedRef.current = true;
     stopCallRing();
+    if (syncTimerRef.current) {
+      clearInterval(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
     setCallState("Ended");
 
     const consId = consultation?.id || activeConsultationIdRef.current;
@@ -579,6 +635,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                   try {
                     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
                     stream.getTracks().forEach((t) => t.stop());
+                    isCallEndedRef.current = false;
                     setCallError(null);
                     setCallState("Ringing");
                     setRetryTick((n) => n + 1);
@@ -654,7 +711,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 </p>
               )}
 
-              {audioPlayBlocked && (
+              {audioPlayBlocked && callState !== "Ended" && (
                 <button
                   type="button"
                   onClick={unlockRemoteAudio}
@@ -664,12 +721,25 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                   <span>Tap Here to Hear Voice</span>
                 </button>
               )}
+
+              {callState === "Ended" && (
+                <div className="pt-4">
+                  <button
+                    type="button"
+                    onClick={() => router.push("/astrologers")}
+                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg cursor-pointer"
+                  >
+                    Back to Astrologers
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
       </div>
 
       {/* Bottom Controls Bar */}
+      {callState !== "Ended" && (
       <div className="relative z-10 w-full max-w-md pb-6 flex items-center justify-around">
         <button
           type="button"
@@ -711,6 +781,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           {isSpeakerOn ? <Volume2 className="w-6 h-6" /> : <VolumeX className="w-6 h-6" />}
         </button>
       </div>
+      )}
     </div>
   );
 }

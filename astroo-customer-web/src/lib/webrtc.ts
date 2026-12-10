@@ -52,6 +52,7 @@ export class WebRTCClient {
   private remoteStream: MediaStream | null = null;
   private options: WebRTCConnectionOptions;
   private isDisposed = false;
+  private isEnded = false;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   private isSettingRemoteDesc = false;
   private hasRestartedIce = false;
@@ -152,9 +153,9 @@ export class WebRTCClient {
     };
 
     this.pc.oniceconnectionstatechange = () => {
-      if (!this.isDisposed && this.pc) {
+      if (!this.isDisposed && !this.isEnded && this.pc) {
         const iceState = this.pc.iceConnectionState;
-        if (iceState === 'failed' && !this.hasRestartedIce) {
+        if (iceState === 'failed' && !this.hasRestartedIce && !this.isEnded) {
           this.hasRestartedIce = true;
           try {
             this.pc.restartIce();
@@ -169,8 +170,8 @@ export class WebRTCClient {
     };
 
     this.pc.onconnectionstatechange = () => {
-      if (!this.isDisposed && this.pc) {
-        if (this.pc.connectionState === 'failed' && !this.hasRestartedIce) {
+      if (!this.isDisposed && !this.isEnded && this.pc) {
+        if (this.pc.connectionState === 'failed' && !this.hasRestartedIce && !this.isEnded) {
           this.hasRestartedIce = true;
           try {
             this.pc.restartIce();
@@ -345,7 +346,12 @@ export class WebRTCClient {
     }
   }
 
+  markEnded() {
+    this.isEnded = true;
+  }
+
   dispose() {
+    this.isEnded = true;
     this.isDisposed = true;
     this.pendingIceCandidates = [];
 

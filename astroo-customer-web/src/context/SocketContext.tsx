@@ -54,6 +54,15 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const endedCallIdsRef = useRef<Set<string>>(new Set());
+
+  const markCallEndedLocally = useCallback((consultationId?: string) => {
+    if (!consultationId) return;
+    if (endedCallIdsRef.current.size > 500) {
+      endedCallIdsRef.current.clear();
+    }
+    endedCallIdsRef.current.add(consultationId);
+  }, []);
 
   useEffect(() => installCallAudioUnlockListeners(), []);
 
@@ -101,12 +110,14 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     // Incoming Call Modal Handler
     socketInstance.on('incoming_call', (data: IncomingCallData) => {
+      if (data?.consultationId && endedCallIdsRef.current.has(data.consultationId)) return;
       if (data.callerId !== user?.id) {
         setIncomingCall(data);
       }
     });
 
     socketInstance.on('call_invite', (data: IncomingCallData) => {
+      if (data?.consultationId && endedCallIdsRef.current.has(data.consultationId)) return;
       if (data.callerId !== user?.id) {
         setIncomingCall(data);
       }
@@ -115,6 +126,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const clearCallByConsultation = (data: any) => {
       const cId = data?.consultationId || data?.id;
       if (cId) {
+        markCallEndedLocally(cId);
         setIncomingCall((prev) => (prev && prev.consultationId === cId ? null : prev));
       } else {
         setIncomingCall(null);
@@ -172,17 +184,19 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const rejectCall = useCallback((data: { consultationId: string; sessionId: string; reason?: string }) => {
+    markCallEndedLocally(data.consultationId);
     if (socketRef.current) {
       socketRef.current.emit('call_reject', data);
     }
     setIncomingCall(null);
-  }, []);
+  }, [markCallEndedLocally]);
 
   const endCall = useCallback((data: { consultationId: string; sessionId: string; durationSeconds?: number }) => {
+    markCallEndedLocally(data.consultationId);
     if (socketRef.current) {
       socketRef.current.emit('call_end', data);
     }
-  }, []);
+  }, [markCallEndedLocally]);
 
   return (
     <SocketContext.Provider
