@@ -50,7 +50,7 @@ export default function AstrologerEarningsPage() {
             <span>Earnings & Commissions Ledger</span>
           </h1>
           <p className="text-xs sm:text-sm text-[#71717A] mt-1">
-            Authoritative breakdown of consultation revenues, 20% platform fee, and net earnings
+            Your 25% net earnings per consultation minute and payout balance
           </p>
         </div>
 
@@ -102,13 +102,13 @@ export default function AstrologerEarningsPage() {
       <div className="p-4 rounded-2xl bg-[#FEF9C3] border border-[#FDE68A] flex items-center gap-3 text-xs text-[#78350F]">
         <ShieldCheck className="h-5 w-5 text-[#D97706] shrink-0" />
         <span>
-          Astrowave Transparent Commission Policy: 80% Net Practitioner Payout on every minute of consultation. 20% covers platform maintenance, WebRTC infrastructure, and payment gateway costs.
+          Astrowave Practitioner Earnings: You receive 25% of every billed consultation minute directly in your earnings ledger.
         </span>
       </div>
 
       {/* Commission Ledger Table */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#FDE68A] shadow-xs space-y-6">
-        <h2 className="text-base font-black text-[#D97706] border-b border-[#FDE68A] pb-3">Consultation Commissions Ledger</h2>
+        <h2 className="text-base font-black text-[#D97706] border-b border-[#FDE68A] pb-3">Consultation Earnings Ledger</h2>
 
         {isLoading ? (
           <div className="py-16 flex justify-center">
@@ -120,22 +120,20 @@ export default function AstrologerEarningsPage() {
               <thead>
                 <tr className="border-b border-[#FDE68A] text-[#71717A] pb-2 font-semibold">
                   <th className="pb-3">Date</th>
-                  <th className="pb-3">Gross Fee</th>
-                  <th className="pb-3">Platform Fee (20%)</th>
-                  <th className="pb-3 text-right">Net Practitioner Payout (80%)</th>
+                  <th className="pb-3 text-right">Your Net Earnings (25%)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#FDE68A]/60 text-[#18181B]">
                 {earningsData.commissions.map((comm) => {
                   const gross = Number(comm.gross_amount) || 0;
-                  const fee = Number(comm.platform_fee) || 0;
-                  const rawNet = (comm as any).provider_net_amount ?? comm.net_payout ?? (gross - fee);
-                  const netPayout = isNaN(Number(rawNet)) ? Math.max(0, gross - fee) : Number(rawNet);
+                  const rawNet = (comm as any).provider_net_amount ?? comm.net_payout;
+                  const netPayout =
+                    rawNet !== undefined && rawNet !== null && !isNaN(Number(rawNet))
+                      ? Number(rawNet)
+                      : Number((gross * 0.25).toFixed(2));
                   return (
                     <tr key={comm.id} className="hover:bg-[#FFFDF7]">
                       <td className="py-3 text-[#71717A]">{new Date(comm.created_at).toLocaleString()}</td>
-                      <td className="py-3 font-bold text-[#18181B]">₹{gross.toFixed(2)}</td>
-                      <td className="py-3 text-rose-600 font-semibold">-₹{fee.toFixed(2)}</td>
                       <td className="py-3 text-right font-black text-[#15803D]">+₹{netPayout.toFixed(2)}</td>
                     </tr>
                   );

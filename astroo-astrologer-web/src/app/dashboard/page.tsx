@@ -206,7 +206,12 @@ export default function AstrologerDashboard() {
             ? `${mins} min`
             : `${secs} sec`;
 
-          const amountVal = c.astrologer_earnings || (c.total_amount ? Number(c.total_amount) * 0.8 : 0);
+          const amountVal =
+            c.astrologer_earnings !== undefined && c.astrologer_earnings !== null
+              ? Number(c.astrologer_earnings)
+              : c.total_amount
+              ? Number(c.total_amount) * 0.25
+              : 0;
           const earnText = `₹ ${amountVal.toFixed(2)}`;
           const timeStr = c.created_at
             ? new Date(c.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -350,7 +355,7 @@ export default function AstrologerDashboard() {
           >
             <span className="text-xs font-bold text-[#1F1F1F]">₹</span>
             <span className="text-xs font-extrabold text-[#1F1F1F] tracking-tight">
-              {Number(todayEarnings || 116.26).toFixed(2)}
+              {Number(todayEarnings || 0).toFixed(2)}
             </span>
           </Link>
 
@@ -569,7 +574,7 @@ export default function AstrologerDashboard() {
                         </span>
                       </div>
                       <p className="text-[11px] text-[#71717A] mt-0.5">
-                        Rate: <strong className="text-[#18181B]">₹{req.rate_per_minute}/min</strong> • <span className="text-emerald-700 font-bold">Waiting in queue</span>
+                        Your Earning: <strong className="text-[#18181B]">₹{(Number(req.rate_per_minute || 0) * 0.25).toFixed(2)}/min</strong> • <span className="text-emerald-700 font-bold">Waiting in queue</span>
                       </p>
                     </div>
                   </div>
@@ -813,7 +818,7 @@ export default function AstrologerDashboard() {
             <div className="flex items-center gap-3">
               <span className="text-lg select-none">💬</span>
               <span className="text-sm font-bold text-[#18181B]">
-                Chat Consultations (₹{perMinuteRate}/min)
+                Chat Consultations (₹{(Number(perMinuteRate || 0) * 0.25).toFixed(2)}/min)
               </span>
             </div>
 

@@ -103,7 +103,7 @@ export default function ConsultationRequestsPage() {
               <span className="h-2 w-2 rounded-full bg-slate-950 animate-ping" />
               Incoming Live Request!
             </span>
-            <span className="text-xs text-[#B45309] font-black">₹{incomingRequest.ratePerMinute}/min</span>
+            <span className="text-xs text-[#B45309] font-black">₹{(Number(incomingRequest.ratePerMinute || 0) * 0.25).toFixed(2)}/min</span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -159,7 +159,7 @@ export default function ConsultationRequestsPage() {
                   <div>
                     <h4 className="text-sm font-black text-[#18181B]">{c.customer_name || 'Customer'}</h4>
                     <p className="text-xs text-[#71717A]">
-                      {c.type.toUpperCase()} • Requested {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • <span className="font-bold text-[#B45309]">₹{c.rate_per_minute}/min</span>
+                      {c.type.toUpperCase()} • Requested {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • <span className="font-bold text-[#B45309]">₹{(Number(c.rate_per_minute || 0) * 0.25).toFixed(2)}/min</span>
                     </p>
                   </div>
                 </div>

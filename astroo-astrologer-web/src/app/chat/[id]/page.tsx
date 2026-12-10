@@ -288,7 +288,8 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
   const elapsedRemainderSeconds = elapsedSeconds % 60;
   const formattedElapsed = `${String(elapsedMinutes).padStart(2, '0')}:${String(elapsedRemainderSeconds).padStart(2, '0')}`;
   const estimatedGross = Math.round(((Math.max(0, elapsedSeconds) / 60) * ratePerMinute) * 100) / 100;
-  const estimatedNetEarnings = (estimatedGross * 0.8).toFixed(2);
+  const estimatedNetEarnings = (estimatedGross * 0.25).toFixed(2);
+  const astrologerRatePerMin = (Number(ratePerMinute) * 0.25).toFixed(2);
   const seekerName = consultation?.customer_name || 'Seeker';
 
   return (
@@ -389,16 +390,16 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                 <span className="font-bold text-[#18181B] truncate">{seekerName}</span>
               </div>
               <div>
-                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Rate Per Minute</span>
-                <span className="font-bold text-[#18181B]">₹{ratePerMinute}/min</span>
+                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Your Rate Per Min</span>
+                <span className="font-bold text-[#18181B]">₹{astrologerRatePerMin}/min</span>
               </div>
               <div>
                 <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Live Duration</span>
                 <span className="font-bold text-[#18181B]">{formattedElapsed}</span>
               </div>
               <div>
-                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Platform Payout</span>
-                <span className="font-bold text-[#15803D]">80% (₹{Math.round(ratePerMinute * 0.8)}/min)</span>
+                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Your Earnings Share</span>
+                <span className="font-bold text-[#15803D]">25% (₹{astrologerRatePerMin}/min)</span>
               </div>
             </div>
           )}
@@ -417,11 +418,9 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
               Earnings Credited
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[#166534] pt-1">
+          <div className="grid grid-cols-2 gap-2 text-[#166534] pt-1">
             <div>Duration: <strong className="text-[#14532D]">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong></div>
-            <div>Gross Charge: <strong className="text-[#14532D]">₹{endedSummary.grossAmount ?? 0}</strong></div>
-            <div>Net Earned: <strong className="text-[#15803D] font-extrabold">₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.8).toFixed(2)) : 0)}</strong></div>
-            <div>Platform Fee (20%): <strong className="text-[#166534]">₹{endedSummary.platformFee ?? 0}</strong></div>
+            <div>Your Earnings (25%): <strong className="text-[#15803D] font-extrabold">₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.25).toFixed(2)) : 0)}</strong></div>
           </div>
         </div>
       )}

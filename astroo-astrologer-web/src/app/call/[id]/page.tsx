@@ -442,7 +442,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               <span>{formatTime(callDuration)}</span>
             </span>
             <span>•</span>
-            <span className="text-emerald-400 font-bold">Rate: ₹{consultation?.rate_per_minute || 25}/min</span>
+            <span className="text-emerald-400 font-bold">Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min</span>
           </div>
         </div>
 
@@ -552,9 +552,9 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
                   <strong className="text-white">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span>Net Earnings:</span>
+                  <span>Net Earnings (25%):</span>
                   <strong className="text-emerald-400">
-                    ₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.8).toFixed(2)) : 0)}
+                    ₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.25).toFixed(2)) : 0)}
                   </strong>
                 </div>
               </div>

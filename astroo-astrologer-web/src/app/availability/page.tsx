@@ -233,9 +233,9 @@ export default function AvailabilityPage() {
             </div>
 
             <div className="p-4 rounded-xl bg-[#FFFDF7] border border-[#FDE68A] flex flex-col justify-center">
-              <span className="text-xs text-[#71717A]">Your Net Earnings (80% after 20% platform fee):</span>
-              <span className="text-xl font-black text-[#15803D] mt-1">₹{(perMinuteRate * 0.8).toFixed(2)} / min</span>
-              <span className="text-[11px] text-[#71717A] mt-0.5">₹{(perMinuteRate * 0.8 * 15).toFixed(0)} for a 15-minute consultation</span>
+              <span className="text-xs text-[#71717A]">Your Net Earnings (25% per minute):</span>
+              <span className="text-xl font-black text-[#15803D] mt-1">₹{(perMinuteRate * 0.25).toFixed(2)} / min</span>
+              <span className="text-[11px] text-[#71717A] mt-0.5">₹{(perMinuteRate * 0.25 * 15).toFixed(2)} for a 15-minute consultation</span>
             </div>
           </div>
         </div>

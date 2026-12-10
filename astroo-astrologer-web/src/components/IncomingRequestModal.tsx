@@ -60,7 +60,7 @@ export default function IncomingRequestModal({ request }: ModalProps) {
           </span>
           <h3 className="text-xl font-black text-white">{request.customerName}</h3>
           <p className="text-xs text-slate-400 mt-1">
-            Earn ₹{request.ratePerMinute}/min during consultation
+            Earn ₹{(Number(request.ratePerMinute || 0) * 0.25).toFixed(2)}/min during consultation
           </p>
         </div>
 

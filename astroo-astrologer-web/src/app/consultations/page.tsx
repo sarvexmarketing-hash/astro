@@ -189,7 +189,12 @@ export default function AstrologerConsultationsPage() {
             ? `${mins} min`
             : `${secs} sec`;
 
-          const amountVal = c.astrologer_earnings || (c.total_amount ? Number(c.total_amount) * 0.8 : 0);
+          const amountVal =
+            c.astrologer_earnings !== undefined && c.astrologer_earnings !== null
+              ? Number(c.astrologer_earnings)
+              : c.total_amount
+              ? Number(c.total_amount) * 0.25
+              : 0;
           const earnText = `₹ ${amountVal.toFixed(2)}`;
           const timeStr = c.created_at
             ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -232,7 +237,7 @@ export default function AstrologerConsultationsPage() {
     ? Number(earnings.earnings.available_balance).toFixed(2)
     : earnings?.earnings?.total_earned !== undefined
     ? Number(earnings.earnings.total_earned).toFixed(2)
-    : '116.26';
+    : '0.00';
 
   return (
     <div className="min-h-screen bg-[#FFF5F0] text-[#1F1F1F] pb-24 -m-4 sm:-m-6 lg:-m-8 p-4 sm:p-6 lg:p-8">
