@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Astrologer } from '../lib/types';
 import { useAuth } from '../context/AuthContext';
 import { consultationsService } from '../services/consultations';
+import BirthDetailsModal from './BirthDetailsModal';
 import {
   Star,
   CheckCircle2,
@@ -25,15 +26,12 @@ interface AstrologerCardProps {
 
 export default function AstrologerCard({ astrologer, onInsufficientBalance }: AstrologerCardProps) {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [isInitiating, setIsInitiating] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingBirthType, setPendingBirthType] = useState<'chat' | 'call' | 'video' | null>(null);
 
-  const handleStartConsultation = async (type: 'chat' | 'call' | 'video') => {
-    if (!isAuthenticated) {
-      router.push(`/login?redirect=/astrologers/${astrologer.id}`);
-      return;
-    }
+  const launchConsultation = async (type: 'chat' | 'call' | 'video') => {
 
     try {
       setIsInitiating(type);
@@ -58,6 +56,18 @@ export default function AstrologerCard({ astrologer, onInsufficientBalance }: As
     } finally {
       setIsInitiating(null);
     }
+  };
+
+  const handleStartConsultation = (type: 'chat' | 'call' | 'video') => {
+    if (!isAuthenticated) {
+      router.push(`/login?redirect=/astrologers/${astrologer.id}`);
+      return;
+    }
+    if (!user?.date_of_birth && !user?.dateOfBirth) {
+      setPendingBirthType(type);
+      return;
+    }
+    launchConsultation(type);
   };
 
   return (
@@ -257,6 +267,19 @@ export default function AstrologerCard({ astrologer, onInsufficientBalance }: As
           <span>{astrologer.is_busy ? 'Wait in Queue' : astrologer.is_online ? 'Video' : 'Offline'}</span>
         </button>
       </div>
+
+      {pendingBirthType && (
+        <BirthDetailsModal
+          isOpen={true}
+          mode={pendingBirthType}
+          onClose={() => setPendingBirthType(null)}
+          onComplete={() => {
+            const targetType = pendingBirthType;
+            setPendingBirthType(null);
+            launchConsultation(targetType);
+          }}
+        />
+      )}
     </div>
   );
 }

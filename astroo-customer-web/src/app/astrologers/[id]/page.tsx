@@ -3,9 +3,11 @@
 import React, { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { useSocket } from "@/context/SocketContext";
+import { useAuth } from "@/context/AuthContext";
 import { astrologersService } from "@/services/astrologers";
 import { walletService } from "@/services/wallet";
 import { Astrologer } from "@/lib/types";
+import BirthDetailsModal from "@/components/BirthDetailsModal";
 import {
   ArrowLeft,
   Share2,
@@ -24,12 +26,14 @@ export default function AstrologerProfilePage({
 }) {
   const router = useRouter();
   const { socket } = useSocket();
+  const { user, isAuthenticated } = useAuth();
   const resolvedParams = use(params);
   const astrologerId = resolvedParams.id;
 
   const [astrologer, setAstrologer] = useState<Astrologer | null>(null);
   const [walletBalance, setWalletBalance] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [birthDetailsMode, setBirthDetailsMode] = useState<"chat" | "call" | null>(null);
 
   // Insufficient Balance Dialog State
   const [showDialog, setShowDialog] = useState(false);
@@ -130,6 +134,11 @@ export default function AstrologerProfilePage({
 
     const rate = mode === "chat" ? chatPricePerMin : callPricePerMin;
     const minRequired = Math.max(100, rate * 5);
+
+    if (isAuthenticated && !user?.date_of_birth && !user?.dateOfBirth) {
+      setBirthDetailsMode(mode);
+      return;
+    }
 
     if (walletBalance < minRequired) {
       setPendingMode(mode);
@@ -372,6 +381,26 @@ export default function AstrologerProfilePage({
               </div>
             </div>
           </div>
+        )}
+        {birthDetailsMode && (
+          <BirthDetailsModal
+            isOpen={true}
+            mode={birthDetailsMode}
+            onClose={() => setBirthDetailsMode(null)}
+            onComplete={() => {
+              const targetMode = birthDetailsMode;
+              setBirthDetailsMode(null);
+              const rate = targetMode === "chat" ? chatPricePerMin : callPricePerMin;
+              const minRequired = Math.max(100, rate * 5);
+              if (walletBalance < minRequired) {
+                setPendingMode(targetMode);
+                setRequiredMinimum(minRequired);
+                setShowDialog(true);
+              } else {
+                router.push(`/${targetMode === "call" ? "call" : "chat"}/${astrologerId}`);
+              }
+            }}
+          />
         )}
       </div>
     </div>

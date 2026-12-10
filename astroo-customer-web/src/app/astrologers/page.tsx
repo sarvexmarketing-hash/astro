@@ -9,6 +9,7 @@ import { astrologersService } from "@/services/astrologers";
 import { walletService } from "@/services/wallet";
 import { Astrologer } from "@/lib/types";
 import WalletModal from "@/components/WalletModal";
+import BirthDetailsModal from "@/components/BirthDetailsModal";
 import {
   Search,
   Star,
@@ -186,6 +187,10 @@ function AstrologersListContent() {
     requiredAmount: 100,
   });
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [birthDetailsPrompt, setBirthDetailsPrompt] = useState<{
+    astrologer: Astrologer;
+    mode: "chat" | "call";
+  } | null>(null);
 
   // Real-time synchronization of presence and status changes
   useEffect(() => {
@@ -391,6 +396,11 @@ function AstrologersListContent() {
       return;
     }
 
+    if (!user?.date_of_birth && !user?.dateOfBirth) {
+      setBirthDetailsPrompt({ astrologer: astro, mode: "chat" });
+      return;
+    }
+
     // Direct navigation into live chat
     router.push(`/chat/${astro.id}`);
   };
@@ -429,6 +439,11 @@ function AstrologersListContent() {
         mode: "call",
         requiredAmount: minRequired,
       });
+      return;
+    }
+
+    if (!user?.date_of_birth && !user?.dateOfBirth) {
+      setBirthDetailsPrompt({ astrologer: astro, mode: "call" });
       return;
     }
 
@@ -1024,6 +1039,20 @@ function AstrologersListContent() {
             setShowWalletModal(false);
           }}
           suggestedAmount={250}
+        />
+      )}
+
+      {/* ── Prompt Customer DOB Before Connecting If Missing ── */}
+      {birthDetailsPrompt && (
+        <BirthDetailsModal
+          isOpen={true}
+          mode={birthDetailsPrompt.mode}
+          onClose={() => setBirthDetailsPrompt(null)}
+          onComplete={() => {
+            const target = birthDetailsPrompt;
+            setBirthDetailsPrompt(null);
+            router.push(`/${target.mode === "call" ? "call" : "chat"}/${target.astrologer.id}`);
+          }}
         />
       )}
     </div>

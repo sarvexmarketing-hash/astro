@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket, IncomingConsultationRequest } from '../../context/SocketContext';
 import { consultationsService } from '../../services/consultations';
+import { formatCustomerDob } from '../../lib/format-dob';
 import { Consultation } from '../../lib/types';
 import {
   MessageSquare,
@@ -112,6 +113,11 @@ export default function ConsultationRequestsPage() {
             </div>
             <div>
               <h3 className="text-lg font-black text-[#18181B]">{incomingRequest.customerName}</h3>
+              {(incomingRequest.customerDob || incomingRequest.customer_dob) && (
+                <p className="text-xs font-bold text-[#B45309] mt-0.5">
+                  🎂 DOB: {formatCustomerDob(incomingRequest.customerDob || incomingRequest.customer_dob)}
+                </p>
+              )}
               <p className="text-xs text-[#71717A]">Requested a live {incomingRequest.type} consultation</p>
             </div>
           </div>
@@ -160,6 +166,9 @@ export default function ConsultationRequestsPage() {
                     <h4 className="text-sm font-black text-[#18181B]">{c.customer_name || 'Customer'}</h4>
                     <p className="text-xs text-[#71717A]">
                       {c.type.toUpperCase()} • Requested {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • <span className="font-bold text-[#B45309]">₹{(Number(c.rate_per_minute || 0) * 0.25).toFixed(2)}/min</span>
+                      {formatCustomerDob(c.customer_dob) && (
+                        <> • <span className="font-bold text-[#B45309]">🎂 DOB: {formatCustomerDob(c.customer_dob)}</span></>
+                      )}
                     </p>
                   </div>
                 </div>

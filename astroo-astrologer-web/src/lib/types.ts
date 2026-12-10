@@ -63,6 +63,9 @@ export interface Consultation {
   astrologer_earnings?: number;
   customer_name?: string;
   customer_avatar?: string;
+  customer_dob?: string | null;
+  customer_birth_time?: string | null;
+  customer_birth_place?: string | null;
   created_at: string;
 }
 

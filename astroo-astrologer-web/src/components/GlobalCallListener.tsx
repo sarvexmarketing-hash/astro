@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSocket } from '../context/SocketContext';
 import { consultationsService } from '../services/consultations';
 import { startIncomingRing, stopCallRing } from '../lib/call-audio';
+import { formatCustomerDob } from '../lib/format-dob';
 import IncomingRequestModal from './IncomingRequestModal';
 import { Phone, PhoneOff, Video, Bell, X } from 'lucide-react';
 
@@ -128,6 +129,11 @@ export default function GlobalCallListener() {
                 Incoming {incomingCall.type.toUpperCase()}
               </span>
               <h3 className="text-xl font-bold text-white">{incomingCall.callerName}</h3>
+              {(incomingCall.customerDob || incomingCall.customer_dob) && (
+                <p className="text-xs font-bold text-amber-300 mt-1">
+                  🎂 DOB: {formatCustomerDob(incomingCall.customerDob || incomingCall.customer_dob)}
+                </p>
+              )}
               <p className="text-xs text-slate-400 mt-1">Customer is ready to consult</p>
             </div>
 

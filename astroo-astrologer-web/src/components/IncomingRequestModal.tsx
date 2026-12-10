@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSocket, IncomingConsultationRequest } from '../context/SocketContext';
 import { consultationsService } from '../services/consultations';
 import { stopCallRing } from '../lib/call-audio';
+import { formatCustomerDob } from '../lib/format-dob';
 import { MessageSquare, Phone, Video, Check, X, Loader2, Sparkles } from 'lucide-react';
 
 interface ModalProps {
@@ -59,6 +60,11 @@ export default function IncomingRequestModal({ request }: ModalProps) {
             New {request.type.toUpperCase()} Request
           </span>
           <h3 className="text-xl font-black text-white">{request.customerName}</h3>
+          {(request.customerDob || request.customer_dob) && (
+            <p className="text-xs font-bold text-amber-300 mt-1">
+              🎂 DOB: {formatCustomerDob(request.customerDob || request.customer_dob)}
+            </p>
+          )}
           <p className="text-xs text-slate-400 mt-1">
             Earn ₹{(Number(request.ratePerMinute || 0) * 0.25).toFixed(2)}/min during consultation
           </p>

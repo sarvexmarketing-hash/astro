@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useSocket } from "@/context/SocketContext";
 import { astrologerService } from "@/services/astrologer";
 import { consultationsService } from "@/services/consultations";
+import { formatCustomerDob } from "@/lib/format-dob";
 import { AstrologerProfile, Consultation, EarningsData } from "@/lib/types";
 import {
   Bell,
@@ -574,7 +575,11 @@ export default function AstrologerDashboard() {
                         </span>
                       </div>
                       <p className="text-[11px] text-[#71717A] mt-0.5">
-                        Your Earning: <strong className="text-[#18181B]">₹{(Number(req.rate_per_minute || 0) * 0.25).toFixed(2)}/min</strong> • <span className="text-emerald-700 font-bold">Waiting in queue</span>
+                        Your Earning: <strong className="text-[#18181B]">₹{(Number(req.rate_per_minute || 0) * 0.25).toFixed(2)}/min</strong>
+                        {formatCustomerDob(req.customer_dob) && (
+                          <> • <span className="text-[#B45309] font-bold">🎂 DOB: {formatCustomerDob(req.customer_dob)}</span></>
+                        )}
+                        {" "}• <span className="text-emerald-700 font-bold">Waiting in queue</span>
                       </p>
                     </div>
                   </div>

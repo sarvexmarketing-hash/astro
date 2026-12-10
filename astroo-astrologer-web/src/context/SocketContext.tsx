@@ -15,6 +15,10 @@ export interface IncomingConsultationRequest {
   userId: string;
   customerId: string;
   customerName: string;
+  customerDob?: string | null;
+  customer_dob?: string | null;
+  customerBirthTime?: string | null;
+  customerBirthPlace?: string | null;
   type: 'chat' | 'call' | 'video';
   ratePerMinute: number;
   createdAt: string;
@@ -25,6 +29,10 @@ export interface IncomingCallData {
   sessionId: string;
   callerId: string;
   callerName: string;
+  customerDob?: string | null;
+  customer_dob?: string | null;
+  customerBirthTime?: string | null;
+  customerBirthPlace?: string | null;
   type: 'voice' | 'video';
   status: string;
   timestamp: string;
@@ -34,6 +42,8 @@ export interface WaitingSeeker {
   consultationId: string;
   customerId: string;
   customerName: string;
+  customerDob?: string | null;
+  customer_dob?: string | null;
   type: string;
   waitingNotice?: string;
   activeType?: string;
@@ -174,6 +184,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
               consultationId: req.consultationId,
               customerId: req.customerId || req.userId,
               customerName: req.customerName,
+              customerDob: req.customerDob || req.customer_dob || null,
               type: req.type,
               waitingNotice: `${req.customerName} is waiting for your ${req.type} session!`,
               createdAt: req.createdAt,

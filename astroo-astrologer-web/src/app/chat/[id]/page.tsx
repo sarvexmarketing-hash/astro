@@ -7,6 +7,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { Consultation, ChatMessage } from '../../../lib/types';
+import { formatCustomerDob } from '../../../lib/format-dob';
 import {
   Send,
   ArrowLeft,
@@ -291,6 +292,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
   const estimatedNetEarnings = (estimatedGross * 0.25).toFixed(2);
   const astrologerRatePerMin = (Number(ratePerMinute) * 0.25).toFixed(2);
   const seekerName = consultation?.customer_name || 'Seeker';
+  const formattedCustomerDob = formatCustomerDob(consultation?.customer_dob);
 
   return (
     <div className="max-w-4xl mx-auto h-[calc(100vh-5.5rem)] flex flex-col justify-between p-2 sm:p-4 bg-[#FFFDF7]">
@@ -327,9 +329,16 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                   <span>{isConsultationActive ? 'Active' : consultation?.state || 'Connecting'}</span>
                 </span>
               </div>
-              <p className="text-[11px] text-[#71717A] truncate">
-                Live Vedic Chat Consultation
-              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                <p className="text-[11px] text-[#71717A] truncate">
+                  Live Vedic Chat Consultation
+                </p>
+                {formattedCustomerDob && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                    🎂 DOB: {formattedCustomerDob}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -390,16 +399,23 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                 <span className="font-bold text-[#18181B] truncate">{seekerName}</span>
               </div>
               <div>
+                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Date of Birth</span>
+                <span className="font-bold text-[#B45309]">{formattedCustomerDob || 'Not provided'}</span>
+                {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
+                  <span className="block text-[10px] text-[#71717A] truncate">
+                    {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </span>
+                )}
+              </div>
+              <div>
                 <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Your Rate Per Min</span>
                 <span className="font-bold text-[#18181B]">₹{astrologerRatePerMin}/min</span>
               </div>
               <div>
                 <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Live Duration</span>
                 <span className="font-bold text-[#18181B]">{formattedElapsed}</span>
-              </div>
-              <div>
-                <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Your Earnings Share</span>
-                <span className="font-bold text-[#15803D]">25% (₹{astrologerRatePerMin}/min)</span>
               </div>
             </div>
           )}

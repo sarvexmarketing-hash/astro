@@ -8,6 +8,7 @@ import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { WebRTCClient } from '../../../lib/webrtc';
 import { stopCallRing } from '../../../lib/call-audio';
+import { formatCustomerDob } from '../../../lib/format-dob';
 import { Consultation } from '../../../lib/types';
 import {
   Mic,
@@ -423,6 +424,8 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
     return `${mins.toString().padStart(2, '0')}:${rem.toString().padStart(2, '0')}`;
   };
 
+  const formattedCustomerDob = formatCustomerDob(consultation?.customer_dob);
+
   return (
     <div className="max-w-4xl mx-auto min-h-[85vh] flex flex-col justify-between">
       <audio ref={remoteAudioRef} autoPlay playsInline />
@@ -436,13 +439,21 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               {callType.toUpperCase()} CONSULTATION
             </span>
           </h2>
-          <div className="flex items-center gap-3 text-xs text-slate-400 mt-1 font-mono">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1 font-mono">
             <span className="flex items-center gap-1 text-white font-bold">
               <Clock className="h-3.5 w-3.5 text-amber-400" />
               <span>{formatTime(callDuration)}</span>
             </span>
             <span>•</span>
             <span className="text-emerald-400 font-bold">Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min</span>
+            {formattedCustomerDob && (
+              <>
+                <span>•</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-sans font-bold">
+                  🎂 DOB: {formattedCustomerDob}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -517,7 +528,16 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             </div>
             <div>
               <h3 className="text-2xl font-bold text-white">{consultation?.customer_name || 'Seeker'}</h3>
-              <p className="text-xs text-amber-300 mt-1">
+              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-amber-500/30 text-xs font-semibold text-amber-200">
+                <span>🎂 DOB:</span>
+                <strong className="text-white">{formattedCustomerDob || 'Not provided'}</strong>
+                {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
+                  <span className="text-slate-400">
+                    ({[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')})
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-amber-300 mt-2">
                 {callState === 'connected'
                   ? 'Live Audio Consultation In Progress'
                   : iceStatus === 'checking'

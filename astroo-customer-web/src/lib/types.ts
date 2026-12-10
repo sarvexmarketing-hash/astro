@@ -7,6 +7,11 @@ export interface User {
   full_name?: string;
   avatarUrl?: string;
   avatar_url?: string;
+  dateOfBirth?: string | null;
+  date_of_birth?: string | null;
+  time_of_birth?: string | null;
+  place_of_birth?: string | null;
+  gender?: string | null;
   isVerified?: boolean;
 }
 

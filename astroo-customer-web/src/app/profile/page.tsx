@@ -93,6 +93,20 @@ export default function ProfilePage() {
       const derived = user.email ? deriveNameFromEmail(user.email) : '';
       setFullName(user.fullName || user.full_name || derived || '');
       setAvatarUrl(user.avatarUrl || user.avatar_url || '');
+      const rawDob = user.date_of_birth || user.dateOfBirth;
+      if (rawDob) {
+        const parsedDob = String(rawDob).split('T')[0];
+        setDateOfBirth(parsedDob);
+      }
+      if (user.time_of_birth) {
+        setTimeOfBirth(String(user.time_of_birth).slice(0, 5));
+      }
+      if (user.place_of_birth) {
+        setPlaceOfBirth(String(user.place_of_birth));
+      }
+      if (user.gender) {
+        setGender(String(user.gender));
+      }
     }
   }, [user]);
 
