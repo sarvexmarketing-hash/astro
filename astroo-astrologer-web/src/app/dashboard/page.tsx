@@ -343,18 +343,18 @@ export default function AstrologerDashboard() {
   return (
     <div className="min-h-screen bg-[#FFFDF7] text-[#18181B] pb-24">
       {/* Top Header matching astrologer_screen.png */}
-      <header className="sticky top-0 z-30 bg-[#FFFDF7]/95 backdrop-blur-md px-4 sm:px-6 py-4 flex items-center justify-between border-b border-[#FDE68A]/60">
-        <h1 className="text-xl sm:text-2xl font-black text-[#18181B] tracking-tight">
+      <header className="sticky top-0 z-30 bg-[#FFFDF7]/95 backdrop-blur-md px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2 border-b border-[#FDE68A]/60">
+        <h1 className="text-lg sm:text-2xl font-black text-[#18181B] tracking-tight truncate">
           Astrologer Portal
         </h1>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Floating Balance Pill matching History screen */}
           <Link
-            href="/consultations"
-            className="bg-white px-3.5 py-1.5 rounded-full shadow-xs border border-orange-200/80 flex items-center gap-1 hover:border-orange-400 transition-colors"
+            href="/earnings"
+            className="bg-white px-4 py-1.5 sm:px-4.5 sm:py-2 rounded-full shadow-sm border border-amber-300 flex items-center gap-1 hover:border-amber-400 transition-colors shrink-0 whitespace-nowrap"
           >
-            <span className="text-xs font-bold text-[#1F1F1F]">₹</span>
-            <span className="text-xs font-extrabold text-[#1F1F1F] tracking-tight">
+            <span className="text-base sm:text-lg font-black text-[#15803D]">₹</span>
+            <span className="text-base sm:text-lg font-black text-[#15803D] tracking-tight">
               {Number(todayEarnings || 0).toFixed(2)}
             </span>
           </Link>
@@ -757,8 +757,8 @@ export default function AstrologerDashboard() {
             className="bg-white rounded-3xl border border-[#FDE68A] p-4 shadow-xs hover:border-[#F7C93E] transition-all"
           >
             <span className="text-2xl mb-1 block select-none">💰</span>
-            <div className="text-2xl font-black text-[#18181B] tracking-tight">
-              ₹{todayEarnings}
+            <div className="text-3xl font-black text-[#15803D] tracking-tight">
+              ₹{Number(todayEarnings || 0).toFixed(2)}
             </div>
             <div className="text-xs text-[#71717A] font-medium mt-0.5">
               Today's Earnings

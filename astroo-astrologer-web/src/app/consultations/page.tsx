@@ -251,9 +251,9 @@ export default function AstrologerConsultationsPage() {
           </h1>
 
           {/* Floating Balance Pill */}
-          <div className="bg-white px-4 py-2 rounded-full shadow-xs border border-orange-100 flex items-center gap-1">
-            <span className="text-sm font-bold text-[#1F1F1F]">₹</span>
-            <span className="text-sm font-extrabold text-[#1F1F1F] tracking-tight">
+          <div className="bg-white px-4 py-2 rounded-full shadow-sm border border-amber-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
+            <span className="text-base sm:text-lg font-black text-[#15803D]">₹</span>
+            <span className="text-base sm:text-lg font-black text-[#15803D] tracking-tight">
               {balanceDisplay}
             </span>
           </div>
