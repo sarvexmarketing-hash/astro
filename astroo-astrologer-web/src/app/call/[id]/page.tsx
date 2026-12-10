@@ -545,7 +545,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             {formattedCustomerDob && (
               <>
                 <span>•</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-black font-sans font-bold">
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 border-2 border-amber-400 text-black font-sans text-xs sm:text-sm font-black whitespace-nowrap">
                   🎂 DOB: {formattedCustomerDob}
                 </span>
               </>
@@ -615,27 +615,40 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         {callType === 'video' ? (
           <>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
+            <div className="absolute top-4 left-4 z-20 rounded-2xl bg-white/95 border-2 border-amber-400 px-3.5 py-2 shadow-lg max-w-[65%]">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Customer Birth Details</p>
+              <p className="text-sm sm:text-base font-black text-black">
+                🎂 {formattedCustomerDob || 'DOB Not Provided'}
+              </p>
+              {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
+                <p className="text-xs font-bold text-black mt-0.5">
+                  {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
+                </p>
+              )}
+            </div>
             <div className="absolute top-4 right-4 w-32 h-44 rounded-2xl overflow-hidden border-2 border-amber-500/60 shadow-xl bg-white z-20">
               <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             </div>
           </>
         ) : (
-          <div className="text-center space-y-6 p-6">
-            <div className="relative mx-auto flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-tr from-amber-400 to-amber-500 text-black shadow-lg shadow-amber-500/25">
-              <Volume2 className="h-14 w-14" />
+          <div className="text-center space-y-5 p-6">
+            <div className="relative mx-auto flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-tr from-amber-400 to-amber-500 text-black shadow-lg shadow-amber-500/25">
+              <Volume2 className="h-12 w-12" />
             </div>
-            <div>
+            <div className="space-y-3">
               <h3 className="text-2xl font-bold text-black">{consultation?.customer_name || 'Seeker'}</h3>
-              <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-300 text-xs font-semibold text-black">
-                <span>🎂 DOB:</span>
-                <strong className="text-black">{formattedCustomerDob || 'Not provided'}</strong>
+              <div className="mx-auto max-w-sm rounded-2xl bg-amber-50 border-2 border-amber-400 px-5 py-3 shadow-xs">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">Date of Birth</p>
+                <p className="text-lg sm:text-xl font-black text-black mt-0.5">
+                  🎂 {formattedCustomerDob || 'Not provided'}
+                </p>
                 {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
-                  <span className="text-black">
-                    ({[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')})
-                  </span>
+                  <p className="text-xs sm:text-sm font-bold text-black mt-1">
+                    🕒 {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
+                  </p>
                 )}
               </div>
-              <p className="text-xs font-semibold text-black mt-2">
+              <p className="text-xs font-semibold text-black">
                 {callState === 'connected'
                   ? 'Live Audio Consultation In Progress'
                   : iceStatus === 'checking'

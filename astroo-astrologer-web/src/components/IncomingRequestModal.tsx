@@ -61,9 +61,9 @@ export default function IncomingRequestModal({ request }: ModalProps) {
           </span>
           <h3 className="text-xl font-black text-white">{request.customerName}</h3>
           {(request.customerDob || request.customer_dob) && (
-            <p className="text-xs font-bold text-amber-300 mt-1">
-              🎂 DOB: {formatCustomerDob(request.customerDob || request.customer_dob)}
-            </p>
+            <div className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-sm shadow-xs">
+              <span>🎂 DOB: {formatCustomerDob(request.customerDob || request.customer_dob)}</span>
+            </div>
           )}
           <p className="text-xs text-slate-400 mt-1">
             Earn ₹{(Number(request.ratePerMinute || 0) * 0.25).toFixed(2)}/min during consultation

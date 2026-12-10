@@ -114,7 +114,7 @@ export default function ConsultationRequestsPage() {
             <div>
               <h3 className="text-lg font-black text-[#18181B]">{incomingRequest.customerName}</h3>
               {(incomingRequest.customerDob || incomingRequest.customer_dob) && (
-                <p className="text-xs font-bold text-[#B45309] mt-0.5">
+                <p className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-xs sm:text-sm font-black text-black mt-1">
                   🎂 DOB: {formatCustomerDob(incomingRequest.customerDob || incomingRequest.customer_dob)}
                 </p>
               )}
@@ -167,7 +167,7 @@ export default function ConsultationRequestsPage() {
                     <p className="text-xs text-[#71717A]">
                       {c.type.toUpperCase()} • Requested {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • <span className="font-bold text-[#B45309]">₹{(Number(c.rate_per_minute || 0) * 0.25).toFixed(2)}/min</span>
                       {formatCustomerDob(c.customer_dob) && (
-                        <> • <span className="font-bold text-[#B45309]">🎂 DOB: {formatCustomerDob(c.customer_dob)}</span></>
+                        <> • <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 border border-amber-400 font-black text-black text-xs">🎂 DOB: {formatCustomerDob(c.customer_dob)}</span></>
                       )}
                     </p>
                   </div>

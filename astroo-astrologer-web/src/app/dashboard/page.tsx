@@ -577,7 +577,7 @@ export default function AstrologerDashboard() {
                       <p className="text-[11px] text-[#71717A] mt-0.5">
                         Your Earning: <strong className="text-[#18181B]">₹{(Number(req.rate_per_minute || 0) * 0.25).toFixed(2)}/min</strong>
                         {formatCustomerDob(req.customer_dob) && (
-                          <> • <span className="text-[#B45309] font-bold">🎂 DOB: {formatCustomerDob(req.customer_dob)}</span></>
+                          <> • <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-black font-black text-xs">🎂 DOB: {formatCustomerDob(req.customer_dob)}</span></>
                         )}
                         {" "}• <span className="text-emerald-700 font-bold">Waiting in queue</span>
                       </p>

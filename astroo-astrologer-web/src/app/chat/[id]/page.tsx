@@ -450,11 +450,6 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                 <p className="text-[11px] text-[#71717A] truncate">
                   Live Vedic Chat Consultation
                 </p>
-                {formattedCustomerDob && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold whitespace-nowrap shrink-0">
-                    🎂 DOB: {formattedCustomerDob}
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -496,6 +491,19 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
           </div>
         </div>
 
+        {formattedCustomerDob && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-black">
+            <span className="text-xs sm:text-sm font-black whitespace-nowrap">
+              🎂 DOB: {formattedCustomerDob}
+            </span>
+            {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
+              <span className="text-xs font-bold text-slate-800">
+                • {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* ── Collapsible Seeker Overview Card ── */}
         <div className="mt-3 pt-3 border-t border-[#FDE68A]/60">
           <button
@@ -517,9 +525,9 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
               </div>
               <div>
                 <span className="block text-[10px] font-semibold text-[#A1A1AA] uppercase">Date of Birth</span>
-                <span className="font-bold text-[#B45309]">{formattedCustomerDob || 'Not provided'}</span>
+                <span className="text-sm sm:text-base font-black text-black">{formattedCustomerDob || 'Not provided'}</span>
                 {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
-                  <span className="block text-[10px] text-[#71717A] truncate">
+                  <span className="block text-xs font-semibold text-slate-800 truncate">
                     {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place]
                       .filter(Boolean)
                       .join(' • ')}

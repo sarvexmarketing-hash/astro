@@ -130,9 +130,9 @@ export default function GlobalCallListener() {
               </span>
               <h3 className="text-xl font-bold text-white">{incomingCall.callerName}</h3>
               {(incomingCall.customerDob || incomingCall.customer_dob) && (
-                <p className="text-xs font-bold text-amber-300 mt-1">
-                  🎂 DOB: {formatCustomerDob(incomingCall.customerDob || incomingCall.customer_dob)}
-                </p>
+                <div className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-sm shadow-xs">
+                  <span>🎂 DOB: {formatCustomerDob(incomingCall.customerDob || incomingCall.customer_dob)}</span>
+                </div>
               )}
               <p className="text-xs text-slate-400 mt-1">Customer is ready to consult</p>
             </div>
