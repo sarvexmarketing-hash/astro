@@ -70,7 +70,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
     // 1. Fetch consultation
     consultationsService.getById(consultationId).then((data) => {
       setConsultation(data);
-      const startStr = data?.astrologer_joined_at || data?.start_time;
+      const startStr = data?.astrologer_joined_at;
       if (startStr) {
         const start = new Date(startStr).getTime();
         const diff = Math.max(0, Math.floor((Date.now() - start) / 1000));

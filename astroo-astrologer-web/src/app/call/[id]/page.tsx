@@ -167,6 +167,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         setIceStatus(ice);
         if (ice === 'connected' || ice === 'completed') {
           setCallState('connected');
+          socket.emit('call_connected', { consultationId, sessionId });
           unlockRemoteAudio();
         } else if (ice === 'failed') {
           setMediaError('Voice connection could not reach seeker (network NAT blocked direct audio). Tap Retry or check network.');
@@ -176,6 +177,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         if (isCleanedUp) return;
         if (state === 'connected') {
           setCallState('connected');
+          socket.emit('call_connected', { consultationId, sessionId });
           unlockRemoteAudio();
         }
         if (state === 'closed') setCallState('ended');

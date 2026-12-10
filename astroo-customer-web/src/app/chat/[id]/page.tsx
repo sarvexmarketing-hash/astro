@@ -448,7 +448,7 @@ export default function ChatScreenPage({
   const handleEndSession = async () => {
     if (consultation?.id) {
       try {
-        await consultationsService.end(consultation.id, sessionDuration);
+        await consultationsService.end(consultation.id, hasAstrologerJoined ? sessionDuration : 0);
       } catch (err) {
         console.error("Error ending session:", err);
       }

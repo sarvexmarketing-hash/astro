@@ -205,6 +205,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             setIceStatus(ice);
             if (ice === "connected" || ice === "completed") {
               setCallState("Connected");
+              socket.emit("call_connected", { consultationId: cons.id, sessionId });
               unlockRemoteAudio();
             } else if (ice === "failed") {
               setCallError(
@@ -216,6 +217,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
             if (isCleanedUp) return;
             if (state === "connected") {
               setCallState("Connected");
+              socket.emit("call_connected", { consultationId: cons.id, sessionId });
               unlockRemoteAudio();
             }
             if (state === "closed") setCallState("Ended");
@@ -231,8 +233,8 @@ function CallScreenContent({ targetId }: { targetId: string }) {
         }
 
         // Wait to send offer until callee mounts /call/[id] & emits call_accept/call_ready,
-        // or send immediately if consultation is already ACTIVE / peer already accepted.
-        if (!isIncoming && (peerReadyRef.current || cons.state === "ACTIVE")) {
+        // or send immediately if consultation is already ACCEPTED/ACTIVE / peer already accepted.
+        if (!isIncoming && (peerReadyRef.current || cons.state === "ACCEPTED" || cons.state === "ACTIVE")) {
           setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
           await client.createAndSendOffer(true);
         }
@@ -253,7 +255,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
               try {
                 const latest = await consultationsService.getById(cons.id);
                 if (isCleanedUp) return;
-                if (latest?.state === "ACTIVE") {
+                if (latest?.state === "ACCEPTED" || latest?.state === "ACTIVE") {
                   peerReadyRef.current = true;
                   setCallState((prev) => (prev === "Connected" ? prev : "Connecting"));
                   await webrtcClientRef.current?.createAndSendOffer(true);
