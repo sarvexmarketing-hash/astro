@@ -527,25 +527,25 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       <audio ref={remoteAudioRef} autoPlay playsInline />
 
       {/* Top Header */}
-      <div className="rounded-2xl bg-slate-900 p-4 flex items-center justify-between border border-slate-800">
+      <div className="rounded-2xl bg-white p-4 flex items-center justify-between gap-3 border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <h2 className="text-base font-bold text-black flex flex-wrap items-center gap-2">
             <span>Customer: {consultation?.customer_name || 'Seeker'}</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-bold uppercase tracking-wider">
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-black font-bold uppercase tracking-wider">
               {callType.toUpperCase()} CONSULTATION
             </span>
           </h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1 font-mono">
-            <span className="flex items-center gap-1 text-white font-bold">
-              <Clock className="h-3.5 w-3.5 text-amber-400" />
+          <div className="flex flex-wrap items-center gap-3 text-xs text-black mt-1 font-mono">
+            <span className="flex items-center gap-1 text-black font-bold">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
               <span>{formatTime(callDuration)}</span>
             </span>
             <span>•</span>
-            <span className="text-emerald-400 font-bold">Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min</span>
+            <span className="text-emerald-700 font-bold">Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min</span>
             {formattedCustomerDob && (
               <>
                 <span>•</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-sans font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-black font-sans font-bold">
                   🎂 DOB: {formattedCustomerDob}
                 </span>
               </>
@@ -554,15 +554,17 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         </div>
 
         {waitingSeekers.length > 0 && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xs">
-            <Clock className="w-3.5 h-3.5 text-slate-950" />
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 text-black text-xs font-black shadow-xs">
+            <Clock className="w-3.5 h-3.5 text-black" />
             <span>🔔 {waitingSeekers.length} {waitingSeekers.length === 1 ? 'seeker' : 'seekers'} waiting</span>
           </div>
         )}
 
         <span
           className={`px-3 py-1 rounded-full text-xs font-bold ${
-            callState === 'connected' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
+            callState === 'connected'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+              : 'bg-slate-100 text-black border border-slate-300'
           }`}
         >
           {callState === 'connected' ? 'Connected' : callState === 'ended' ? 'Ended' : 'Connecting...'}
@@ -609,31 +611,31 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       )}
 
       {/* Video / Audio Stage */}
-      <div className="my-4 flex-1 relative rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center min-h-[380px] shadow-2xl">
+      <div className="my-4 flex-1 relative rounded-3xl overflow-hidden bg-white border border-slate-200 flex items-center justify-center min-h-[380px] shadow-sm">
         {callType === 'video' ? (
           <>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <div className="absolute top-4 right-4 w-32 h-44 rounded-2xl overflow-hidden border-2 border-amber-500/40 shadow-xl bg-slate-900 z-20">
+            <div className="absolute top-4 right-4 w-32 h-44 rounded-2xl overflow-hidden border-2 border-amber-500/60 shadow-xl bg-white z-20">
               <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             </div>
           </>
         ) : (
           <div className="text-center space-y-6 p-6">
-            <div className="relative mx-auto flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 shadow-2xl shadow-amber-500/30">
+            <div className="relative mx-auto flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-tr from-amber-400 to-amber-500 text-black shadow-lg shadow-amber-500/25">
               <Volume2 className="h-14 w-14" />
             </div>
             <div>
-              <h3 className="text-2xl font-bold text-white">{consultation?.customer_name || 'Seeker'}</h3>
-              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-amber-500/30 text-xs font-semibold text-amber-200">
+              <h3 className="text-2xl font-bold text-black">{consultation?.customer_name || 'Seeker'}</h3>
+              <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-300 text-xs font-semibold text-black">
                 <span>🎂 DOB:</span>
-                <strong className="text-white">{formattedCustomerDob || 'Not provided'}</strong>
+                <strong className="text-black">{formattedCustomerDob || 'Not provided'}</strong>
                 {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
-                  <span className="text-slate-400">
+                  <span className="text-black">
                     ({[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')})
                   </span>
                 )}
               </div>
-              <p className="text-xs text-amber-300 mt-2">
+              <p className="text-xs font-semibold text-black mt-2">
                 {callState === 'connected'
                   ? 'Live Audio Consultation In Progress'
                   : iceStatus === 'checking'
@@ -646,7 +648,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
                 <button
                   type="button"
                   onClick={unlockRemoteAudio}
-                  className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs shadow-lg animate-pulse cursor-pointer"
+                  className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs shadow-lg animate-pulse cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4" />
                   <span>Tap Here to Hear Voice</span>
@@ -658,40 +660,40 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
         {/* Ended Overlay */}
         {callState === 'ended' && (
-          <div className="absolute inset-0 bg-slate-950/95 z-30 flex flex-col items-center justify-center p-6 text-center space-y-4">
-            <div className="h-16 w-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+          <div className="absolute inset-0 bg-white/95 z-30 flex flex-col items-center justify-center p-6 text-center space-y-4">
+            <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <Sparkles className="h-8 w-8" />
             </div>
-            <h3 className="text-xl font-bold text-white">Call Completed &amp; Settled</h3>
+            <h3 className="text-xl font-bold text-black">Call Completed &amp; Settled</h3>
             {endedSummary && (
-              <div className="max-w-xs w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs space-y-2 text-slate-300">
+              <div className="max-w-xs w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs space-y-2 text-black">
                 <div className="flex justify-between">
                   <span>Duration:</span>
-                  <strong className="text-white">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong>
+                  <strong className="text-black">{endedSummary.billedDurationSeconds != null && endedSummary.billedDurationSeconds < 60 ? `${endedSummary.billedDurationSeconds} sec` : `${endedSummary.billedMinutes ?? 0} min`}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span>Net Earnings (25%):</span>
-                  <strong className="text-emerald-400">
+                  <strong className="text-emerald-700">
                     ₹{endedSummary.astrologerEarnings ?? (endedSummary.grossAmount ? Number((endedSummary.grossAmount * 0.25).toFixed(2)) : 0)}
                   </strong>
                 </div>
               </div>
             )}
             {nextWaitingSeekers.length > 0 && (
-              <div className="max-w-sm w-full bg-amber-500/10 border border-amber-400/30 rounded-2xl p-4 text-left space-y-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              <div className="max-w-sm w-full bg-amber-50 border border-amber-300 rounded-2xl p-4 text-left space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-black">
                   🔔 {nextWaitingSeekers.length} Waiting {nextWaitingSeekers.length === 1 ? 'Seeker' : 'Seekers'} in Queue
                 </p>
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-white truncate">{nextWaitingSeekers[0].customerName}</p>
-                    <p className="text-[11px] text-amber-200/80 uppercase">{nextWaitingSeekers[0].type} consultation waiting</p>
+                    <p className="text-sm font-bold text-black truncate">{nextWaitingSeekers[0].customerName}</p>
+                    <p className="text-[11px] text-black uppercase">{nextWaitingSeekers[0].type} consultation waiting</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCallBackSeeker(nextWaitingSeekers[0])}
                     disabled={Boolean(callingBackId)}
-                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     {callingBackId === nextWaitingSeekers[0].consultationId ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -704,7 +706,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               </div>
             )}
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              <Link href="/requests" className="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
+              <Link href="/requests" className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-black font-bold text-xs">
                 Back to Queue
               </Link>
             </div>
@@ -714,12 +716,12 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
 
       {/* Controls */}
       {callState !== 'ended' && (
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-center gap-6">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex items-center justify-center gap-6">
           <button
             type="button"
             onClick={handleToggleAudio}
             className={`p-4 rounded-full border transition-all cursor-pointer ${
-              isAudioMuted ? 'bg-rose-500/20 border-rose-500/40 text-rose-400' : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+              isAudioMuted ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-100 border-slate-300 text-black hover:bg-slate-200'
             }`}
           >
             {isAudioMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
@@ -730,7 +732,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               type="button"
               onClick={handleToggleVideo}
               className={`p-4 rounded-full border transition-all cursor-pointer ${
-                isVideoDisabled ? 'bg-rose-500/20 border-rose-500/40 text-rose-400' : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                isVideoDisabled ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-100 border-slate-300 text-black hover:bg-slate-200'
               }`}
             >
               {isVideoDisabled ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
