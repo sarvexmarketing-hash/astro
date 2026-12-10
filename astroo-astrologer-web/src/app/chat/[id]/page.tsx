@@ -462,12 +462,16 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                 (consultation?.astrologer_id && senderId === consultation.astrologer_id) ||
                 msg.senderRole === 'astrologer'
               );
-            const isSystem = msg.messageType === 'system' || msg.type === 'system';
+            const isSystem =
+              msg.messageType === 'system' ||
+              (msg as any).message_type === 'system' ||
+              msg.type === 'system' ||
+              msg.senderRole === 'system';
 
             if (isSystem) {
               return (
-                <div key={msg.id || msg._id || index} className="text-center my-2">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-[11px] font-semibold text-[#92400E] shadow-2xs">
+                <div key={msg.id || msg._id || index} className="flex justify-center my-2">
+                  <span className="max-w-md text-center inline-block px-4 py-2 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] text-[11px] font-semibold text-[#92400E] leading-relaxed shadow-2xs">
                     {msg.content || msg.text}
                   </span>
                 </div>

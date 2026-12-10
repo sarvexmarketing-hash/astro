@@ -134,12 +134,20 @@ export default function ChatScreenPage({
         }
 
         const mapped: LocalChatMessage[] = deduplicatedRaw.map((m: any) => {
+          const isSystemMsg =
+            m.messageType === "system" ||
+            m.message_type === "system" ||
+            m.type === "system" ||
+            m.senderRole === "system" ||
+            m.sender === "system";
           const senderId = m.senderId || m.sender_id || m.sender;
           const isAstrologerSender =
-            (cons?.astrologer_id && senderId === cons.astrologer_id) ||
-            m.senderRole === "astrologer" ||
-            m.sender === "astrologer";
+            !isSystemMsg &&
+            ((cons?.astrologer_id && senderId === cons.astrologer_id) ||
+              m.senderRole === "astrologer" ||
+              m.sender === "astrologer");
           const isFromMe =
+            !isSystemMsg &&
             !isAstrologerSender &&
             Boolean(
               (user?.id && senderId === user.id) ||
@@ -153,6 +161,7 @@ export default function ChatScreenPage({
             mediaUrl: m.mediaUrl || m.media_url,
             messageType: m.messageType || m.message_type || (m.mediaUrl || m.media_url ? "image" : "text"),
             isFromUser: isFromMe,
+            isSystem: isSystemMsg,
             timestamp: m.createdAt || m.timestamp || new Date().toISOString(),
             status: "SENT",
           };
@@ -182,23 +191,36 @@ export default function ChatScreenPage({
     socket.on("connect", joinRoom);
 
     const handleNewMessage = (payload: any) => {
-      if (payload.text?.startsWith("STATUS:") || payload.sender === "system") {
-        const isEnd = payload.text.includes("ended") || payload.text.includes("left");
-        const statusText = isEnd
+      if (
+        payload.text?.startsWith("STATUS:") ||
+        payload.sender === "system" ||
+        payload.senderRole === "system" ||
+        payload.messageType === "system" ||
+        payload.type === "system"
+      ) {
+        const rawText = payload.content || payload.text || "";
+        const isEnd = rawText.includes("ended") || rawText.includes("left");
+        const statusText = rawText && !rawText.startsWith("STATUS:")
+          ? rawText
+          : isEnd
           ? `${astrologerName} left the consultation. Consultation ended.`
           : `${astrologerName} joined the consultation`;
 
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: payload.id || `sys_${Date.now()}`,
-            text: statusText,
-            isFromUser: false,
-            timestamp: new Date().toISOString(),
-            status: "SENT",
-            isSystem: true,
-          },
-        ]);
+        setMessages((prev) => {
+          const msgId = payload.id || payload._id || `sys_${Date.now()}`;
+          if (prev.some((m) => m.id === msgId || (m.isSystem && m.text === statusText))) return prev;
+          return [
+            ...prev,
+            {
+              id: msgId,
+              text: statusText,
+              isFromUser: false,
+              timestamp: payload.createdAt || payload.timestamp || new Date().toISOString(),
+              status: "SENT",
+              isSystem: true,
+            },
+          ];
+        });
         return;
       }
 
@@ -682,7 +704,7 @@ export default function ChatScreenPage({
             if (message.isSystem) {
               return (
                 <div key={message.id} className="flex justify-center my-2">
-                  <span className="px-3 py-1 rounded-full bg-[#FFFBEB] border border-[#FEF08A] text-[11px] font-semibold text-[#78350F]">
+                  <span className="max-w-md text-center px-4 py-2 rounded-2xl bg-[#FFFBEB] border border-[#FEF08A] text-[11px] font-semibold text-[#78350F] leading-relaxed">
                     {message.text}
                   </span>
                 </div>

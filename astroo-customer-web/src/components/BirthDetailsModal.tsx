@@ -21,6 +21,7 @@ export default function BirthDetailsModal({
 }: BirthDetailsModalProps) {
   const { user, refreshUser } = useAuth();
   const [dateOfBirth, setDateOfBirth] = useState('');
+  const [gender, setGender] = useState('male');
   const [timeOfBirth, setTimeOfBirth] = useState('');
   const [placeOfBirth, setPlaceOfBirth] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -47,6 +48,7 @@ export default function BirthDetailsModal({
       await usersService.updateProfile({
         fullName: fallbackName,
         dateOfBirth,
+        gender: gender || undefined,
         timeOfBirth: timeOfBirth || undefined,
         placeOfBirth: placeOfBirth.trim() || undefined,
       });
@@ -90,21 +92,38 @@ export default function BirthDetailsModal({
         )}
 
         <form onSubmit={handleSave} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-bold text-[#18181B] mb-1.5 flex items-center gap-1.5">
-              <Cake className="w-3.5 h-3.5 text-[#D97706]" />
-              <span>
-                Date of Birth <span className="text-red-500">*</span>
-              </span>
-            </label>
-            <input
-              type="date"
-              value={dateOfBirth}
-              max={new Date().toISOString().split('T')[0]}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#FDE68A] text-[#18181B] text-sm focus:outline-none focus:border-[#F7C93E] focus:ring-2 focus:ring-[#FEF08A]"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#18181B] mb-1.5 flex items-center gap-1.5">
+                <Cake className="w-3.5 h-3.5 text-[#D97706]" />
+                <span>
+                  Date of Birth <span className="text-red-500">*</span>
+                </span>
+              </label>
+              <input
+                type="date"
+                value={dateOfBirth}
+                max={new Date().toISOString().split('T')[0]}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#FDE68A] text-[#18181B] text-sm focus:outline-none focus:border-[#F7C93E] focus:ring-2 focus:ring-[#FEF08A]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#18181B] mb-1.5">
+                Gender
+              </label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#FDE68A] text-[#18181B] text-sm focus:outline-none focus:border-[#F7C93E] cursor-pointer"
+              >
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
