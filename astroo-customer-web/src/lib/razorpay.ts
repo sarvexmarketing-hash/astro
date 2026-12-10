@@ -143,40 +143,124 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
       razorpay_order_id: string;
       razorpay_signature: string;
     }) => {
+      const token = getToken();
+      const verifyHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        verifyHeaders['Authorization'] = `Bearer ${token}`;
+      }
+
+      const verifyPayload = JSON.stringify({
+        razorpay_payment_id: response.razorpay_payment_id,
+        razorpay_order_id: response.razorpay_order_id,
+        razorpay_signature: response.razorpay_signature,
+      });
+
       try {
-        // 4. Verify signature server-side before confirming payment to customer
-        const token = getToken();
-        const verifyHeaders: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        if (token) {
-          verifyHeaders['Authorization'] = `Bearer ${token}`;
+        // 4. Verify signature & capture server-side with retry for transient network errors
+        let verifyRes: Response | null = null;
+        let verifyData: any = {};
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            verifyRes = await fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: verifyHeaders,
+              credentials: 'include',
+              body: verifyPayload,
+            });
+            verifyData = await verifyRes.json().catch(() => ({}));
+            if (verifyRes.ok || (verifyRes.status >= 400 && verifyRes.status < 500)) {
+              break;
+            }
+          } catch (netErr) {
+            if (attempt === 2) throw netErr;
+          }
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
         }
 
-        const verifyRes = await fetch('/api/verify-payment', {
+        if (verifyRes?.ok && (verifyData.status === 'success' || verifyData.success)) {
+          onSuccess(verifyData);
+          return;
+        }
+
+        // Verification failed — trigger reconciliation/auto-refund check so funds aren't stranded
+        const reconcileRes = await fetch('/api/reconcile-payment', {
           method: 'POST',
           headers: verifyHeaders,
           credentials: 'include',
-          body: JSON.stringify({
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_signature: response.razorpay_signature,
-          }),
-        });
+          body: JSON.stringify({ razorpay_order_id: response.razorpay_order_id }),
+        }).catch(() => null);
+        const reconcileData = reconcileRes ? await reconcileRes.json().catch(() => ({})) : {};
 
-        const verifyData = await verifyRes.json();
-        if (verifyRes.ok && (verifyData.status === 'success' || verifyData.success)) {
-          onSuccess(verifyData);
-        } else {
-          onError(verifyData.error || 'Payment signature verification failed. Please contact support if amount was debited.');
+        if (reconcileData?.settled) {
+          onSuccess({
+            status: 'success',
+            message: 'Payment verified and wallet credited',
+            order_id: response.razorpay_order_id,
+            payment_id: reconcileData.payment_id || response.razorpay_payment_id,
+          });
+          return;
         }
+
+        onError(
+          verifyData.error ||
+            'Payment verification failed. Any debited amount will be automatically refunded.'
+        );
       } catch (err: any) {
+        // Network failure during verify: reconcile before showing failure
+        try {
+          const reconcileRes = await fetch('/api/reconcile-payment', {
+            method: 'POST',
+            headers: verifyHeaders,
+            credentials: 'include',
+            body: JSON.stringify({ razorpay_order_id: response.razorpay_order_id }),
+          });
+          const reconcileData = await reconcileRes.json().catch(() => ({}));
+          if (reconcileData?.settled) {
+            onSuccess({
+              status: 'success',
+              message: 'Payment verified and wallet credited',
+              order_id: response.razorpay_order_id,
+              payment_id: reconcileData.payment_id || response.razorpay_payment_id,
+            });
+            return;
+          }
+        } catch {
+          // ignore secondary check failure
+        }
         onError(err.message || 'Error communicating with server during payment verification.');
       }
     },
     modal: {
-      ondismiss: () => {
-        // Customer closed modal — treated as cancelled, not an error
+      ondismiss: async () => {
+        // Check if user completed payment on UPI app before closing modal cleanly
+        try {
+          const token = getToken();
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (token) headers['Authorization'] = `Bearer ${token}`;
+
+          const reconcileRes = await fetch('/api/reconcile-payment', {
+            method: 'POST',
+            headers,
+            credentials: 'include',
+            body: JSON.stringify({ razorpay_order_id: createOrderData.order_id }),
+          });
+          const reconcileData = await reconcileRes.json().catch(() => ({}));
+          if (reconcileData?.settled) {
+            onSuccess({
+              status: 'success',
+              message: 'Payment confirmed and wallet credited',
+              order_id: createOrderData.order_id,
+              payment_id: reconcileData.payment_id || '',
+            });
+            return;
+          }
+        } catch {
+          // ignore
+        }
+
         if (onDismiss) {
           onDismiss();
         }
@@ -186,9 +270,50 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
 
   const rzp = new (window as any).Razorpay(options);
 
-  // 5. Register payment failure listener: allow customer to retry, DO NOT verify
-  rzp.on('payment.failed', (failureResponse: any) => {
-    const errorDescription = failureResponse?.error?.description || 'Payment was unsuccessful. You may try again.';
+  // 5. Register payment failure listener: report failure to trigger auto-refund if gateway captured funds
+  rzp.on('payment.failed', async (failureResponse: any) => {
+    const errorDescription =
+      failureResponse?.error?.description || 'Payment was unsuccessful. You may try again.';
+    const errorCode = failureResponse?.error?.code || 'PAYMENT_FAILED';
+    const metaOrderId = failureResponse?.error?.metadata?.order_id || createOrderData.order_id;
+    const metaPaymentId = failureResponse?.error?.metadata?.payment_id;
+
+    try {
+      const token = getToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const failRes = await fetch('/api/report-payment-failure', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          razorpay_order_id: metaOrderId,
+          razorpay_payment_id: metaPaymentId,
+          error_code: errorCode,
+          error_description: errorDescription,
+        }),
+      });
+      const failData = await failRes.json().catch(() => ({}));
+      if (failData?.status === 'paid') {
+        onSuccess({
+          status: 'success',
+          message: 'Payment confirmed and wallet credited',
+          order_id: metaOrderId,
+          payment_id: metaPaymentId || '',
+        });
+        return;
+      }
+      if (failData?.refunded) {
+        onError(
+          `Payment failed, but your bank account was debited. An automatic refund (${failData.refund_id || 'initiated'}) has been triggered to return the amount.`
+        );
+        return;
+      }
+    } catch {
+      // Fall back to reporting the gateway error message
+    }
+
     onError(errorDescription);
   });
 
