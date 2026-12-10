@@ -7,6 +7,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { WebRTCClient } from '../../../lib/webrtc';
+import { stopCallRing } from '../../../lib/call-audio';
 import { Consultation } from '../../../lib/types';
 import {
   Mic,
@@ -65,6 +66,11 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       remoteAudioRef.current.play().then(() => setAudioPlayBlocked(false)).catch(() => setAudioPlayBlocked(true));
     }
   };
+
+  useEffect(() => {
+    stopCallRing();
+    return () => stopCallRing();
+  }, []);
 
   useEffect(() => {
     if (!authLoading && (!isAuthenticated || !isAstrologer)) {

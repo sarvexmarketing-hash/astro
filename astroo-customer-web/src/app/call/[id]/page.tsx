@@ -7,6 +7,7 @@ import { consultationsService } from "@/services/consultations";
 import { useSocket } from "@/context/SocketContext";
 import { useAuth } from "@/context/AuthContext";
 import { WebRTCClient } from "@/lib/webrtc";
+import { startOutgoingRing, stopCallRing, unlockCallAudio } from "@/lib/call-audio";
 import { Astrologer, Consultation } from "@/lib/types";
 import {
   Mic,
@@ -370,10 +371,25 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
   useEffect(() => {
     if (!audioPlayBlocked) return;
-    const handleGesture = () => unlockRemoteAudio();
+    const handleGesture = () => {
+      unlockCallAudio();
+      unlockRemoteAudio();
+    };
     window.addEventListener("pointerdown", handleGesture, { passive: true });
     return () => window.removeEventListener("pointerdown", handleGesture);
   });
+
+  // Play outgoing telephone ringback while waiting for astrologer to answer
+  useEffect(() => {
+    if (!isIncoming && callState === "Ringing") {
+      startOutgoingRing();
+    } else {
+      stopCallRing();
+    }
+    return () => {
+      stopCallRing();
+    };
+  }, [isIncoming, callState]);
 
   // Live Timer when Connected
   useEffect(() => {
@@ -389,6 +405,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   }, [callState]);
 
   const handleEndCall = async () => {
+    stopCallRing();
     setCallState("Ended");
 
     let audioBase64 = "";

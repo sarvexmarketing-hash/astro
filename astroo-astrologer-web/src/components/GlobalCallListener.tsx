@@ -1,15 +1,31 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '../context/SocketContext';
 import { consultationsService } from '../services/consultations';
+import { startIncomingRing, stopCallRing } from '../lib/call-audio';
 import IncomingRequestModal from './IncomingRequestModal';
 import { Phone, PhoneOff, Video, Bell, X } from 'lucide-react';
 
 export default function GlobalCallListener() {
   const router = useRouter();
   const { incomingRequest, incomingCall, acceptCall, rejectCall, waitingSeekers, dismissWaitingSeeker } = useSocket();
+
+  const isIncomingCallActive =
+    Boolean(incomingCall) ||
+    (Boolean(incomingRequest) && ['call', 'voice', 'video'].includes((incomingRequest?.type || '').toLowerCase()));
+
+  useEffect(() => {
+    if (isIncomingCallActive) {
+      startIncomingRing();
+    } else {
+      stopCallRing();
+    }
+    return () => {
+      stopCallRing();
+    };
+  }, [isIncomingCallActive]);
 
   return (
     <>
@@ -80,7 +96,10 @@ export default function GlobalCallListener() {
 
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
-                onClick={() => rejectCall({ consultationId: incomingCall.consultationId, sessionId: incomingCall.sessionId })}
+                onClick={() => {
+                  stopCallRing();
+                  rejectCall({ consultationId: incomingCall.consultationId, sessionId: incomingCall.sessionId });
+                }}
                 className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <PhoneOff className="h-4 w-4" />
@@ -89,6 +108,7 @@ export default function GlobalCallListener() {
 
               <button
                 onClick={() => {
+                  stopCallRing();
                   const targetConsId = incomingCall.consultationId;
                   const targetSessionId = incomingCall.sessionId;
                   const targetType = incomingCall.type;

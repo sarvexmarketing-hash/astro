@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client';
 import { getSocketBaseUrl } from '../lib/api-config';
 import { getToken } from '../lib/api-client';
 import { useAuth } from './AuthContext';
+import { installCallAudioUnlockListeners } from '../lib/call-audio';
 
 export interface IncomingCallData {
   consultationId: string;
@@ -53,6 +54,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => installCallAudioUnlockListeners(), []);
 
   useEffect(() => {
     const token = getToken();

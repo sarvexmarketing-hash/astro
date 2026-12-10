@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client';
 import { getSocketBaseUrl } from '../lib/api-config';
 import { getToken } from '../lib/api-client';
 import { useAuth } from './AuthContext';
+import { installCallAudioUnlockListeners } from '../lib/call-audio';
 import { CheckCircle2, Sparkles, X, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 
@@ -68,6 +69,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [approvalAlert, setApprovalAlert] = useState<{ title: string; message: string; link?: string } | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => installCallAudioUnlockListeners(), []);
 
   const playCelebrationChime = () => {
     if (typeof window === 'undefined') return;

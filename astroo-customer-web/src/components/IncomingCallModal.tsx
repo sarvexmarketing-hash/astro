@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket, IncomingCallData } from '../context/SocketContext';
+import { startIncomingRing, stopCallRing } from '../lib/call-audio';
 import { Phone, Video, PhoneOff, Sparkles } from 'lucide-react';
 
 interface IncomingCallModalProps {
@@ -13,7 +14,15 @@ export default function IncomingCallModal({ incomingCall }: IncomingCallModalPro
   const router = useRouter();
   const { acceptCall, rejectCall } = useSocket();
 
+  useEffect(() => {
+    startIncomingRing();
+    return () => {
+      stopCallRing();
+    };
+  }, []);
+
   const handleAccept = () => {
+    stopCallRing();
     acceptCall({
       consultationId: incomingCall.consultationId,
       sessionId: incomingCall.sessionId,
@@ -22,6 +31,7 @@ export default function IncomingCallModal({ incomingCall }: IncomingCallModalPro
   };
 
   const handleReject = () => {
+    stopCallRing();
     rejectCall({
       consultationId: incomingCall.consultationId,
       sessionId: incomingCall.sessionId,

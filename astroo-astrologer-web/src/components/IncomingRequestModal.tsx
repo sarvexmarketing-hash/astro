@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket, IncomingConsultationRequest } from '../context/SocketContext';
 import { consultationsService } from '../services/consultations';
+import { stopCallRing } from '../lib/call-audio';
 import { MessageSquare, Phone, Video, Check, X, Loader2, Sparkles } from 'lucide-react';
 
 interface ModalProps {
@@ -17,6 +18,7 @@ export default function IncomingRequestModal({ request }: ModalProps) {
 
   const handleAccept = async () => {
     try {
+      stopCallRing();
       setIsAccepting(true);
       await consultationsService.accept(request.consultationId);
       clearIncomingRequest();
@@ -34,6 +36,7 @@ export default function IncomingRequestModal({ request }: ModalProps) {
   };
 
   const handleDecline = () => {
+    stopCallRing();
     clearIncomingRequest();
   };
 
