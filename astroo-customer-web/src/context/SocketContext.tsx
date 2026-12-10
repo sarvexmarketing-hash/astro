@@ -112,13 +112,21 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    socketInstance.on('call_ended', () => {
-      setIncomingCall(null);
-    });
+    const clearCallByConsultation = (data: any) => {
+      const cId = data?.consultationId || data?.id;
+      if (cId) {
+        setIncomingCall((prev) => (prev && prev.consultationId === cId ? null : prev));
+      } else {
+        setIncomingCall(null);
+      }
+    };
 
-    socketInstance.on('call_rejected', () => {
-      setIncomingCall(null);
-    });
+    socketInstance.on('call_end', clearCallByConsultation);
+    socketInstance.on('call_ended', clearCallByConsultation);
+    socketInstance.on('call_reject', clearCallByConsultation);
+    socketInstance.on('call_rejected', clearCallByConsultation);
+    socketInstance.on('consultation_ended', clearCallByConsultation);
+    socketInstance.on('consultation_cancelled', clearCallByConsultation);
 
     return () => {
       socketInstance.disconnect();

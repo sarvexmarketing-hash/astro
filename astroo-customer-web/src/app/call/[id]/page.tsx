@@ -391,6 +391,30 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     };
   }, [isIncoming, callState]);
 
+  // Cancel active ringing call if user presses browser Back or closes tab before answer
+  useEffect(() => {
+    if (isIncoming || callState !== "Ringing") return;
+
+    const handleAbandonCall = () => {
+      const consId = activeConsultationIdRef.current;
+      if (!consId) return;
+      stopCallRing();
+      endCall({
+        consultationId: consId,
+        sessionId: `cses_${consId}`,
+        durationSeconds: 0,
+      });
+      consultationsService.end(consId, { durationSeconds: 0 }).catch(() => {});
+    };
+
+    window.addEventListener("popstate", handleAbandonCall);
+    window.addEventListener("pagehide", handleAbandonCall);
+    return () => {
+      window.removeEventListener("popstate", handleAbandonCall);
+      window.removeEventListener("pagehide", handleAbandonCall);
+    };
+  }, [isIncoming, callState, endCall]);
+
   // Live Timer when Connected
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -407,6 +431,16 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const handleEndCall = async () => {
     stopCallRing();
     setCallState("Ended");
+
+    const consId = consultation?.id || activeConsultationIdRef.current;
+    if (consId) {
+      // Emit socket cancellation/end immediately so astrologer incoming modal stops ringing at once
+      endCall({
+        consultationId: consId,
+        sessionId: `cses_${consId}`,
+        durationSeconds: callDuration,
+      });
+    }
 
     let audioBase64 = "";
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
@@ -434,14 +468,8 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     }
     releaseMediaElements();
 
-    const consId = consultation?.id || activeConsultationIdRef.current;
     if (consId) {
       try {
-        endCall({
-          consultationId: consId,
-          sessionId: `cses_${consId}`,
-          durationSeconds: callDuration,
-        });
         await consultationsService.end(consId, {
           durationSeconds: callDuration,
           audioBase64: audioBase64 || undefined,

@@ -10,11 +10,22 @@ import { Phone, PhoneOff, Video, Bell, X } from 'lucide-react';
 
 export default function GlobalCallListener() {
   const router = useRouter();
-  const { incomingRequest, incomingCall, acceptCall, rejectCall, waitingSeekers, dismissWaitingSeeker } = useSocket();
+  const {
+    incomingRequest,
+    incomingCall,
+    acceptCall,
+    rejectCall,
+    clearIncomingRequest,
+    clearIncomingCall,
+    waitingSeekers,
+    dismissWaitingSeeker,
+  } = useSocket();
 
   const isIncomingCallActive =
     Boolean(incomingCall) ||
     (Boolean(incomingRequest) && ['call', 'voice', 'video'].includes((incomingRequest?.type || '').toLowerCase()));
+
+  const activeIncomingConsultationId = incomingCall?.consultationId || incomingRequest?.consultationId || null;
 
   useEffect(() => {
     if (isIncomingCallActive) {
@@ -26,6 +37,32 @@ export default function GlobalCallListener() {
       stopCallRing();
     };
   }, [isIncomingCallActive]);
+
+  // Safety net: dismiss incoming modal promptly if caller cancelled while socket reconnected
+  useEffect(() => {
+    if (!activeIncomingConsultationId) return;
+    let isCancelled = false;
+
+    const verifyStillPending = async () => {
+      try {
+        const latest = await consultationsService.getById(activeIncomingConsultationId);
+        if (isCancelled || !latest) return;
+        if (['ENDED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(latest.state)) {
+          stopCallRing();
+          clearIncomingCall();
+          clearIncomingRequest();
+        }
+      } catch {
+        // ignore transient errors
+      }
+    };
+
+    const intervalId = setInterval(verifyStillPending, 2500);
+    return () => {
+      isCancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [activeIncomingConsultationId, clearIncomingCall, clearIncomingRequest]);
 
   return (
     <>

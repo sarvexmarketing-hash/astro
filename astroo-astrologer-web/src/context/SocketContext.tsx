@@ -189,15 +189,29 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     };
     socketInstance.on('user_waiting_alert', handleWaitingAlert);
 
-    // Clear waiting seeker when accepted or ended
-    const handleStateClear = (data: any) => {
+    // Clear waiting seekers, incoming calls, and incoming requests when accepted, cancelled, or ended
+    const handleCallOrConsultationDismiss = (data: any) => {
+      const cId = data?.consultationId || data?.id;
+      if (cId) {
+        setWaitingSeekers((prev) => prev.filter((s) => s.consultationId !== cId));
+        setIncomingCall((prev) => (prev && prev.consultationId === cId ? null : prev));
+        setIncomingRequest((prev) => (prev && prev.consultationId === cId ? null : prev));
+      } else {
+        setIncomingCall(null);
+        setIncomingRequest(null);
+      }
+    };
+
+    const handleConsultationStarted = (data: any) => {
       const cId = data?.consultationId || data?.id;
       if (cId) {
         setWaitingSeekers((prev) => prev.filter((s) => s.consultationId !== cId));
       }
     };
-    socketInstance.on('consultation_ended', handleStateClear);
-    socketInstance.on('consultation_started', handleStateClear);
+
+    socketInstance.on('consultation_started', handleConsultationStarted);
+    socketInstance.on('consultation_ended', handleCallOrConsultationDismiss);
+    socketInstance.on('consultation_cancelled', handleCallOrConsultationDismiss);
 
     // Realtime Incoming WebRTC Voice / Video Call
     const handleIncomingCall = (call: IncomingCallData) => {
@@ -210,13 +224,10 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on('incoming_call', handleIncomingCall);
     socketInstance.on('call_invite', handleIncomingCall);
 
-    socketInstance.on('call_ended', () => {
-      setIncomingCall(null);
-    });
-
-    socketInstance.on('call_rejected', () => {
-      setIncomingCall(null);
-    });
+    socketInstance.on('call_end', handleCallOrConsultationDismiss);
+    socketInstance.on('call_ended', handleCallOrConsultationDismiss);
+    socketInstance.on('call_reject', handleCallOrConsultationDismiss);
+    socketInstance.on('call_rejected', handleCallOrConsultationDismiss);
 
     // Realtime Astrologer Approval / Verification Alert
     const handleApprovalEvent = (data: any) => {
