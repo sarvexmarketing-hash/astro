@@ -8,7 +8,7 @@ import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { WebRTCClient } from '../../../lib/webrtc';
 import { startOutgoingRing, stopCallRing } from '../../../lib/call-audio';
-import { formatCustomerDob } from '../../../lib/format-dob';
+import { formatCustomerDob, formatCustomerBirthTime } from '../../../lib/format-dob';
 import { Consultation } from '../../../lib/types';
 import {
   Mic,
@@ -504,6 +504,11 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   };
 
   const formattedCustomerDob = formatCustomerDob(consultation?.customer_dob);
+  const formattedCustomerTob = formatCustomerBirthTime(consultation?.customer_birth_time);
+  const formattedCustomerGender = consultation?.customer_gender
+    ? consultation.customer_gender.trim().replace(/^./, (c) => c.toUpperCase())
+    : null;
+  const formattedCustomerPob = consultation?.customer_birth_place?.trim() || null;
   const nextWaitingSeekers = waitingSeekers.filter((s) => s.consultationId !== consultationId);
 
   const handleCallBackSeeker = async (seeker: (typeof waitingSeekers)[number]) => {
@@ -615,15 +620,18 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         {callType === 'video' ? (
           <>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <div className="absolute top-4 left-4 z-20 rounded-2xl bg-white/95 border-2 border-amber-400 px-3.5 py-2 shadow-lg max-w-[65%]">
+            <div className="absolute top-4 left-4 z-20 rounded-2xl bg-white/95 border-2 border-amber-400 px-3.5 py-2.5 shadow-lg max-w-[65%] space-y-0.5 text-left">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Customer Birth Details</p>
-              <p className="text-sm sm:text-base font-black text-black">
-                🎂 {formattedCustomerDob || 'DOB Not Provided'}
-              </p>
-              {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
-                <p className="text-xs font-bold text-black mt-0.5">
-                  {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
-                </p>
+              <p className="text-xs sm:text-sm font-black text-black">Name - {consultation?.customer_name || 'Seeker'}</p>
+              {formattedCustomerGender && (
+                <p className="text-xs font-bold text-black">Gender - {formattedCustomerGender}</p>
+              )}
+              <p className="text-xs sm:text-sm font-black text-black">DOB - {formattedCustomerDob || 'Not provided'}</p>
+              {formattedCustomerTob && (
+                <p className="text-xs font-bold text-black">TOB - {formattedCustomerTob}</p>
+              )}
+              {formattedCustomerPob && (
+                <p className="text-xs font-bold text-black">POB - {formattedCustomerPob}</p>
               )}
             </div>
             <div className="absolute top-4 right-4 w-32 h-44 rounded-2xl overflow-hidden border-2 border-amber-500/60 shadow-xl bg-white z-20">
@@ -631,24 +639,27 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
             </div>
           </>
         ) : (
-          <div className="text-center space-y-5 p-6">
+          <div className="text-center space-y-5 p-6 w-full flex flex-col items-center">
             <div className="relative mx-auto flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-tr from-amber-400 to-amber-500 text-black shadow-lg shadow-amber-500/25">
               <Volume2 className="h-12 w-12" />
             </div>
-            <div className="space-y-3">
+            <div className="space-y-3 w-full max-w-sm">
               <h3 className="text-2xl font-bold text-black">{consultation?.customer_name || 'Seeker'}</h3>
-              <div className="mx-auto max-w-sm rounded-2xl bg-amber-50 border-2 border-amber-400 px-5 py-3 shadow-xs">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">Date of Birth</p>
-                <p className="text-lg sm:text-xl font-black text-black mt-0.5">
-                  🎂 {formattedCustomerDob || 'Not provided'}
-                </p>
-                {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
-                  <p className="text-xs sm:text-sm font-bold text-black mt-1">
-                    🕒 {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
-                  </p>
+              <div className="mx-auto w-full rounded-2xl bg-white border-2 border-amber-400 px-5 py-3.5 shadow-xs text-left space-y-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 mb-1">Birth Details</p>
+                <p className="text-sm font-bold text-black">Name - {consultation?.customer_name || 'Seeker'}</p>
+                {formattedCustomerGender && (
+                  <p className="text-sm font-bold text-black">Gender - {formattedCustomerGender}</p>
+                )}
+                <p className="text-base font-black text-black">DOB - {formattedCustomerDob || 'Not provided'}</p>
+                {formattedCustomerTob && (
+                  <p className="text-sm font-bold text-black">TOB - {formattedCustomerTob}</p>
+                )}
+                {formattedCustomerPob && (
+                  <p className="text-sm font-bold text-black">POB - {formattedCustomerPob}</p>
                 )}
               </div>
-              <p className="text-xs font-semibold text-black">
+              <p className="text-xs font-semibold text-black text-center">
                 {callState === 'connected'
                   ? 'Live Audio Consultation In Progress'
                   : iceStatus === 'checking'

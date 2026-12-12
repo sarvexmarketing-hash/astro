@@ -19,3 +19,16 @@ export function formatCustomerDob(dob?: string | null): string | null {
     timeZone: 'UTC',
   });
 }
+
+export function formatCustomerBirthTime(tob?: string | null): string | null {
+  if (!tob || typeof tob !== 'string') return null;
+  const clean = tob.trim();
+  if (!clean) return null;
+  const match = clean.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return clean;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+}
