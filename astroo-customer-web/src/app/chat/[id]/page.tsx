@@ -63,6 +63,7 @@ export default function ChatScreenPage({
   const activeConsIdRef = useRef<string | null>(null);
   const joinedRef = useRef<boolean>(false);
   const durationRef = useRef<number>(0);
+  const sentPendingPalmRef = useRef<boolean>(false);
 
   activeConsIdRef.current = consultation?.id || null;
   joinedRef.current = hasAstrologerJoined;
@@ -84,6 +85,22 @@ export default function ChatScreenPage({
   useEffect(() => {
     initializeChat();
   }, [astrologerId]);
+
+  // Auto-send palm photo queued from /palm-reading once consultation is ready
+  useEffect(() => {
+    if (isLoading || !consultation?.id || sentPendingPalmRef.current) return;
+    if (typeof window === "undefined") return;
+    const queuedPhoto = sessionStorage.getItem("astrowave_pending_palm_photo");
+    if (!queuedPhoto) return;
+
+    sentPendingPalmRef.current = true;
+    const queuedHand = sessionStorage.getItem("astrowave_pending_palm_hand");
+    sessionStorage.removeItem("astrowave_pending_palm_photo");
+    sessionStorage.removeItem("astrowave_pending_palm_hand");
+
+    const handLabel = queuedHand === "left" ? "Left" : "Right";
+    handleSendMessage(`📷 ${handLabel} Palm Photo for Hastrekha analysis`, queuedPhoto);
+  }, [isLoading, consultation?.id]);
 
   const initializeChat = async () => {
     try {

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Astrologer } from "@/lib/types";
 import { astrologersService } from "@/services/astrologers";
+import { compressChatPhoto } from "@/lib/chat-media";
 
 interface PalmLine {
   id: string;
@@ -137,27 +138,64 @@ export default function PalmReadingPage() {
     loadPalmists();
   }, []);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setUploadedImage(reader.result as string);
+    const finishUpload = (dataUrl: string) => {
+      setUploadedImage(dataUrl);
+      try {
+        sessionStorage.setItem("astrowave_pending_palm_photo", dataUrl);
+        sessionStorage.setItem("astrowave_pending_palm_hand", selectedHand);
+      } catch {
+        // ignore storage quota errors
+      }
       setIsScanning(true);
       setScanComplete(false);
       setTimeout(() => {
         setIsScanning(false);
         setScanComplete(true);
-      }, 2200);
+      }, 1500);
     };
-    reader.readAsDataURL(file);
+
+    try {
+      const compressed = await compressChatPhoto(file);
+      finishUpload(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => finishUpload(reader.result as string);
+      reader.readAsDataURL(file);
+    }
+    e.target.value = "";
   };
 
   const handleResetScan = () => {
     setUploadedImage(null);
     setIsScanning(false);
     setScanComplete(false);
+    try {
+      sessionStorage.removeItem("astrowave_pending_palm_photo");
+      sessionStorage.removeItem("astrowave_pending_palm_hand");
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSendToPalmist = (targetAstroId?: string) => {
+    if (uploadedImage) {
+      try {
+        sessionStorage.setItem("astrowave_pending_palm_photo", uploadedImage);
+        sessionStorage.setItem("astrowave_pending_palm_hand", selectedHand);
+      } catch {
+        // ignore
+      }
+    }
+    const chosen = targetAstroId || palmistList.find((a) => a.is_online)?.id || palmistList[0]?.id;
+    if (chosen) {
+      router.push(`/chat/${chosen}?sendPalm=1`);
+    } else {
+      router.push("/astrologers?specialization=Palmistry&channel=chat");
+    }
   };
 
   return (
@@ -212,28 +250,42 @@ export default function PalmReadingPage() {
 
               {/* Hand Selector */}
               <div className="flex bg-white rounded-full p-1 border border-amber-200 text-xs font-bold shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setSelectedHand("right")}
-                  className={`px-3 py-1 rounded-full transition-all ${
-                    selectedHand === "right"
-                      ? "bg-amber-500 text-white shadow-2xs"
-                      : "text-zinc-600 hover:text-zinc-900"
-                  }`}
-                >
-                  Right Hand (Present)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedHand("left")}
-                  className={`px-3 py-1 rounded-full transition-all ${
-                    selectedHand === "left"
-                      ? "bg-amber-500 text-white shadow-2xs"
-                      : "text-zinc-600 hover:text-zinc-900"
-                  }`}
-                >
-                  Left Hand (Inborn)
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedHand("right");
+                      try {
+                        sessionStorage.setItem("astrowave_pending_palm_hand", "right");
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-full transition-all ${
+                      selectedHand === "right"
+                        ? "bg-amber-500 text-white shadow-2xs"
+                        : "text-zinc-600 hover:text-zinc-900"
+                    }`}
+                  >
+                    Right Hand (Present)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedHand("left");
+                      try {
+                        sessionStorage.setItem("astrowave_pending_palm_hand", "left");
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-full transition-all ${
+                      selectedHand === "left"
+                        ? "bg-amber-500 text-white shadow-2xs"
+                        : "text-zinc-600 hover:text-zinc-900"
+                    }`}
+                  >
+                    Left Hand (Inborn)
+                  </button>
               </div>
             </div>
 
@@ -260,8 +312,8 @@ export default function PalmReadingPage() {
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                         <div>
-                          <p className="text-xs font-bold text-emerald-950">Hand Scan Complete</p>
-                          <p className="text-[10px] text-zinc-500">Major lines detected with 98% clarity</p>
+                          <p className="text-xs font-bold text-emerald-950">Palm Photo Ready</p>
+                          <p className="text-[10px] text-zinc-500">Tap below to send directly to a palmist</p>
                         </div>
                       </div>
                       <button
@@ -300,6 +352,30 @@ export default function PalmReadingPage() {
                 </div>
               )}
             </div>
+
+            {/* Direct Send CTA when user uploaded a palm photo */}
+            {uploadedImage && (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSendToPalmist()}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold text-xs shadow-md hover:brightness-105 transition-all cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Send Palm Photo to Certified Palmist</span>
+                </button>
+                <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl bg-white border border-amber-300 text-amber-900 font-bold text-xs hover:bg-amber-50 transition-all cursor-pointer">
+                  <Camera className="w-4 h-4" />
+                  <span>Change Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            )}
 
             {/* Instruction note */}
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#FDE68A] text-xs text-zinc-600 shadow-2xs">
@@ -505,13 +581,24 @@ export default function PalmReadingPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <Link
-                        href={`/astrologers/${astro.id}?channel=chat`}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-bold transition-all shadow-2xs"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Chat</span>
-                      </Link>
+                      {uploadedImage ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSendToPalmist(astro.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Send Palm &amp; Chat</span>
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/astrologers/${astro.id}?channel=chat`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-bold transition-all shadow-2xs"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Chat</span>
+                        </Link>
+                      )}
                       <Link
                         href={`/astrologers/${astro.id}?channel=call`}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-white text-xs font-bold hover:brightness-105 transition-all shadow-xs"
