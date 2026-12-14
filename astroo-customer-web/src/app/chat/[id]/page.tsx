@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   X,
   ZoomIn,
+  Video,
 } from "lucide-react";
 
 interface LocalChatMessage {
@@ -717,10 +718,18 @@ export default function ChatScreenPage({
         <div className="flex items-center gap-2">
           <button
             onClick={() => router.push(`/call/${astrologerId}`)}
-            className="p-2 rounded-full bg-[#DCFCE7] text-[#166534] hover:bg-emerald-200 transition-colors"
-            title="Switch to Voice Call"
+            className="p-2 rounded-full bg-[#DCFCE7] text-[#166534] hover:bg-emerald-200 transition-colors cursor-pointer"
+            title="Start Voice Call"
           >
             <Phone className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => router.push(`/call/${astrologerId}?type=video`)}
+            className="p-2 rounded-full bg-[#E0F2FE] text-[#0369A1] hover:bg-sky-200 transition-colors cursor-pointer"
+            title="Start Video Call"
+          >
+            <Video className="w-4 h-4" />
           </button>
 
           <button
@@ -891,12 +900,27 @@ export default function ChatScreenPage({
           }}
           className="max-w-2xl mx-auto flex items-center gap-2"
         >
-          {/* Photo / Palm Upload Button */}
+          {/* Take Photo with Camera */}
           <label
             className="w-10 h-10 rounded-full bg-[#FFFBEB] border border-[#FDE68A] hover:bg-[#FEF3C7] text-amber-800 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 shadow-2xs"
-            title="Upload Palm Photo for Reading"
+            title="Take Palm Photo with Camera"
           >
             <Camera className="w-4 h-4 text-[#D97706]" />
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={handlePhotoSelected}
+            />
+          </label>
+
+          {/* Upload Photo from Gallery */}
+          <label
+            className="w-10 h-10 rounded-full bg-[#FFFBEB] border border-[#FDE68A] hover:bg-[#FEF3C7] text-amber-800 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 shadow-2xs"
+            title="Choose Palm Photo from Gallery"
+          >
+            <ImageIcon className="w-4 h-4 text-[#D97706]" />
             <input
               type="file"
               accept="image/*"

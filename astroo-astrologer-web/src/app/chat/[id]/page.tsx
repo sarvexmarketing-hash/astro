@@ -25,6 +25,9 @@ import {
   AlertCircle,
   ShieldCheck,
   Camera,
+  Image as ImageIcon,
+  Phone,
+  Video,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -476,6 +479,27 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
               <span>₹{estimatedNetEarnings}</span>
             </div>
 
+            {isConsultationActive && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/call/${consultationId}?type=voice&outbound=true`)}
+                  className="p-2 rounded-xl bg-[#DCFCE7] hover:bg-emerald-200 text-[#166534] border border-[#86EFAC] transition-colors cursor-pointer"
+                  title="Call Seeker (Voice)"
+                >
+                  <Phone className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/call/${consultationId}?type=video&outbound=true`)}
+                  className="p-2 rounded-xl bg-[#E0F2FE] hover:bg-sky-200 text-[#0369A1] border border-sky-300 transition-colors cursor-pointer"
+                  title="Video Call Seeker"
+                >
+                  <Video className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
             {/* End Session Button */}
             {isConsultationActive && (
               <button
@@ -712,9 +736,23 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
             <form onSubmit={handleSendMessage} className="flex gap-2">
               <label
                 className="w-12 h-12 rounded-2xl bg-white border border-[#FDE68A] hover:bg-[#FEF9C3] text-amber-800 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 shadow-2xs"
-                title="Attach Chart or Remedy Photo"
+                title="Take Photo with Camera"
               >
                 <Camera className="w-4 h-4 text-amber-700" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handlePhotoSelected}
+                />
+              </label>
+
+              <label
+                className="w-12 h-12 rounded-2xl bg-white border border-[#FDE68A] hover:bg-[#FEF9C3] text-amber-800 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 shadow-2xs"
+                title="Attach Chart or Remedy Photo"
+              >
+                <ImageIcon className="w-4 h-4 text-amber-700" />
                 <input
                   type="file"
                   accept="image/*"
