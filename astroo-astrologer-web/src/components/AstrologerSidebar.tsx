@@ -14,6 +14,7 @@ import {
   Clock,
   User,
   Bell,
+  ShieldCheck,
   LogOut,
   X,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ export default function AstrologerSidebar({ onClose }: SidebarProps) {
     { href: '/availability', label: 'Availability & Rates', icon: Clock },
     { href: '/profile', label: 'Profile & Documents', icon: User },
     { href: '/notifications', label: 'Notifications', icon: Bell },
+    { href: '/privacy', label: 'Privacy Policy', icon: ShieldCheck },
   ];
 
   const handleLogout = async () => {

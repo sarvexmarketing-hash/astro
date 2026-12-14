@@ -310,13 +310,19 @@ function AstrologerLoginScreenContent() {
         )}
 
         {/* Apply for Verification Link (LoginScreen.kt lines 246-271) */}
-        <div className="w-full mt-6">
+        <div className="w-full mt-6 space-y-3 text-center">
           <Link
             href="/register"
             className="w-full block py-3.5 px-4 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7]/30 hover:bg-[#FEF3C7]/60 transition-colors text-center text-xs"
           >
             <span className="text-[#71717A]">New Astrologer? </span>
             <span className="font-bold text-[#D97706]">Apply for Verification</span>
+          </Link>
+          <Link
+            href="/privacy"
+            className="inline-block text-xs font-semibold text-[#78350F] hover:text-[#B45309] underline"
+          >
+            Practitioner Privacy Policy
           </Link>
         </div>
       </div>

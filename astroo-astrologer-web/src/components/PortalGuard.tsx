@@ -70,19 +70,19 @@ export default function PortalGuard({ children }: PortalGuardProps) {
     reader.readAsDataURL(file);
   };
 
-  const isAuthRoute = pathname === '/login' || pathname === '/register';
+  const isPublicRoute = pathname === '/login' || pathname === '/register' || pathname === '/privacy';
 
   useEffect(() => {
-    if (!isLoading && !isAuthRoute) {
+    if (!isLoading && !isPublicRoute) {
       if (!isAuthenticated || !isAstrologer) {
         const redirectParam = pathname && pathname !== '/' ? `?redirect=${encodeURIComponent(pathname)}` : '';
         router.replace(`/login${redirectParam}`);
       }
     }
-  }, [isLoading, isAuthenticated, isAstrologer, isAuthRoute, pathname, router]);
+  }, [isLoading, isAuthenticated, isAstrologer, isPublicRoute, pathname, router]);
 
-  // If viewing public auth route (Login or Register), render without sidebar/header shell
-  if (isAuthRoute) {
+  // If viewing public route (Login, Register, or Privacy Policy), render without sidebar/header shell
+  if (isPublicRoute) {
     return <div className="min-h-screen bg-[#FFFDF7] text-[#18181B]">{children}</div>;
   }
 

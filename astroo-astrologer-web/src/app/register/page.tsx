@@ -1497,7 +1497,11 @@ export default function AstrologerRegisterPage() {
               )}
             </button>
             <p className="text-[11px] text-zinc-500 text-center mt-2.5">
-              🔒 Submitting this form creates a verification application in SUBMITTED status. Your profile will become publicly visible on AstroWave upon Admin approval.
+              🔒 Submitting this form creates a verification application in SUBMITTED status. Your profile will become publicly visible on AstroWave upon Admin approval. By submitting, you also acknowledge our{" "}
+              <Link href="/privacy" className="font-bold text-amber-800 underline">
+                Practitioner Privacy Policy
+              </Link>
+              .
             </p>
           </div>
         </form>
