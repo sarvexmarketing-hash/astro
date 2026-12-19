@@ -11,12 +11,12 @@ import {
 } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyBdvdHoFFOb5soqYo1t3oUGqaiXgjtHyi8",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "astrowave-bafb3.firebaseapp.com",
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "astrowave-bafb3",
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "astrowave-bafb3.firebasestorage.app",
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "802385001901",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:802385001901:web:astrowave",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyACUQn_jUgOAT3TOPAEPO-DP1edzhiAlM4",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "astrowave-ff7b5.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "astrowave-ff7b5",
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "astrowave-ff7b5.firebasestorage.app",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "844336558857",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:844336558857:web:astrowave",
 };
 
 let app: FirebaseApp | undefined;
