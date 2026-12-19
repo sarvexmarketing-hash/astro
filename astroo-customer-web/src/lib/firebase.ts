@@ -119,13 +119,19 @@ export async function setupAndRenderRecaptcha(
   if (!auth) {
     throw new Error("Firebase Authentication is not initialized.");
   }
-  const containerEl = typeof document !== "undefined" ? document.getElementById(containerId) : null;
-  if (!containerEl) {
+  const hostEl = typeof document !== "undefined" ? document.getElementById(containerId) : null;
+  if (!hostEl) {
     throw new Error("reCAPTCHA container element missing from page.");
   }
-  containerEl.innerHTML = "";
 
-  const verifier = new RecaptchaVerifier(auth, containerId, {
+  // Always mount into a brand-new child element so grecaptcha never collides
+  // with a previously rendered widget ID in React/Next.js ("reCAPTCHA has already been rendered in this element").
+  hostEl.innerHTML = "";
+  const freshSlot = document.createElement("div");
+  freshSlot.id = `${containerId}-slot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  hostEl.appendChild(freshSlot);
+
+  const verifier = new RecaptchaVerifier(auth, freshSlot, {
     size: "invisible",
     callback: () => {
       // reCAPTCHA token resolved
