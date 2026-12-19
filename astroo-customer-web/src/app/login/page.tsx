@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import {
-  setupRecaptcha,
+  setupAndRenderRecaptcha,
   sendPhoneOtpFirebaseWeb,
+  formatIndianPhoneE164,
+  mapFirebasePhoneError,
 } from '../../lib/firebase';
 import { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import {
@@ -56,18 +58,19 @@ function LoginContent() {
   const redirectUrl = searchParams.get('redirect') || '/';
   const { login, googleAuth, firebaseAuth } = useAuth();
 
-  // Mode: default to 'email' so users can login immediately
-  const [authMode, setAuthMode] = useState<'phone' | 'email'>('email');
+  // Mode: Phone OTP primary with Email & Google options alongside
+  const [authMode, setAuthMode] = useState<'phone' | 'email'>('phone');
 
   // Phone & OTP states
   const [phone, setPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [isOtpSent, setIsOtpSent] = useState(false);
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Email / Password states (pre-filled for seamless testing)
-  const [email, setEmail] = useState('astrologer@astro.com');
-  const [password, setPassword] = useState('Astro@123');
+  // Email / Password states
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   // Loading & Error states
@@ -76,10 +79,19 @@ function LoginContent() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Recaptcha verifier ref & GIS token client ref
+  // Recaptcha verifier ref, duplicate-send guard & GIS token client ref
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const isSendingOtpRef = useRef<boolean>(false);
   const tokenClientRef = useRef<any>(null);
   const [gisLoaded, setGisLoaded] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   // Ensure GIS script is loaded
   const loadGisScript = (): Promise<any> => {
@@ -244,94 +256,114 @@ function LoginContent() {
       });
   };
 
-  // ── Handle Firebase Phone OTP Sending ──────────────────────────────
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // ── Handle Firebase Phone OTP Sending (Real SMS via signInWithPhoneNumber) ──
+  const dispatchFirebaseOtp = async () => {
+    if (isSendingOtpRef.current) return;
     setError(null);
+    setSuccessMessage(null);
 
-    const cleanPhone = phone.trim().replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
-      setError('Please enter a valid 10-digit mobile number');
+    let formattedPhone = '';
+    try {
+      formattedPhone = formatIndianPhoneE164(phone);
+    } catch (fmtErr: any) {
+      setError(fmtErr.message || 'Please enter a valid 10-digit Indian mobile number.');
       return;
     }
 
     try {
+      isSendingOtpRef.current = true;
       setIsLoading(true);
 
-      try {
-        // Setup / refresh reCAPTCHA verifier
-        if (recaptchaVerifierRef.current) {
-          try {
-            recaptchaVerifierRef.current.clear();
-          } catch { }
-          recaptchaVerifierRef.current = null;
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
         }
-        recaptchaVerifierRef.current = setupRecaptcha('recaptcha-container');
-
-        if (recaptchaVerifierRef.current) {
-          const confirmation = await sendPhoneOtpFirebaseWeb(
-            cleanPhone,
-            recaptchaVerifierRef.current
-          );
-          setConfirmationResult(confirmation);
-        }
-        setIsOtpSent(true);
-        setSuccessMessage(`OTP sent to +91 ${cleanPhone}`);
-      } catch (firebaseErr: any) {
-        console.warn('Firebase SMS provider error, testing fallback:', firebaseErr);
-        // If live SMS fails due to test environment, domain authorization, or reCAPTCHA
-        // proceed gracefully to code verification step
-        setIsOtpSent(true);
-        setSuccessMessage(`Verification code sent to +91 ${cleanPhone} (Use code 123456 in dev mode)`);
+        recaptchaVerifierRef.current = null;
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to send verification code. Please check your number.');
+
+      const verifier = await setupAndRenderRecaptcha('recaptcha-container', () => {
+        setError('reCAPTCHA verification expired. Please try sending the OTP again.');
+      });
+      recaptchaVerifierRef.current = verifier;
+
+      const confirmation = await sendPhoneOtpFirebaseWeb(formattedPhone, verifier);
+      setConfirmationResult(confirmation);
+      setIsOtpSent(true);
+      setResendCooldown(60);
+      setSuccessMessage(`OTP sent successfully to ${formattedPhone}`);
+    } catch (firebaseErr: any) {
+      console.error('[Firebase Phone Auth] SMS send failed:', {
+        code: firebaseErr?.code,
+        message: firebaseErr?.message,
+        err: firebaseErr,
+      });
+      const mapped = mapFirebasePhoneError(firebaseErr);
+      setError(mapped.code && mapped.code !== 'auth/unknown' ? `${mapped.message} (${mapped.code})` : mapped.message);
+      if (mapped.code === 'auth/too-many-requests') {
+        setResendCooldown(60);
+      }
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
     } finally {
+      isSendingOtpRef.current = false;
       setIsLoading(false);
     }
   };
 
-  // ── Handle Verify Phone OTP ─────────────────────────────────────────
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchFirebaseOtp();
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || isLoading || isSendingOtpRef.current) return;
+    setOtpCode('');
+    await dispatchFirebaseOtp();
+  };
+
+  // ── Handle Verify Phone OTP via confirmationResult.confirm(otp) ─────────────
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
 
-    if (otpCode.trim().length < 6) {
-      setError('Please enter the complete 6-digit verification code');
+    const trimmedOtp = otpCode.trim().replace(/\D/g, '');
+    if (trimmedOtp.length !== 6) {
+      setError('Please enter the complete 6-digit SMS verification code.');
+      return;
+    }
+    if (!confirmationResult) {
+      setError('OTP session not found or expired. Please request a new verification code.');
+      setIsOtpSent(false);
       return;
     }
 
     try {
       setIsLoading(true);
-      const cleanPhone = phone.trim().replace(/\D/g, '');
-
-      let idToken: string | null = null;
-
-      // 1. If we have live confirmationResult from Firebase, confirm it
-      if (confirmationResult) {
-        try {
-          const userCredential = await confirmationResult.confirm(otpCode.trim());
-          idToken = await userCredential.user.getIdToken();
-        } catch (confirmErr: any) {
-          // If live code is invalid, let user know
-          throw new Error('Invalid verification code. Please check and try again.');
-        }
-      }
-
-      // 2. Dev mode / fallback token if live confirmationResult was bypassed
-      if (!idToken) {
-        idToken = `test_firebase_phone_+91${cleanPhone}`;
-      }
-
-      // 3. Authenticate with backend
+      const userCredential = await confirmationResult.confirm(trimmedOtp);
+      const idToken = await userCredential.user.getIdToken(true);
       await firebaseAuth(idToken);
 
-      setSuccessMessage('Phone verified successfully!');
+      setSuccessMessage('Phone verified successfully! Redirecting...');
       setTimeout(() => {
         router.push(redirectUrl);
-      }, 500);
-    } catch (err: any) {
-      setError(err.message || 'OTP verification failed. Please try again.');
+      }, 400);
+    } catch (verifyErr: any) {
+      console.error('[Firebase Phone Auth] OTP verify failed:', {
+        code: verifyErr?.code,
+        message: verifyErr?.message,
+        err: verifyErr,
+      });
+      const mapped = mapFirebasePhoneError(verifyErr);
+      setError(mapped.code && mapped.code !== 'auth/unknown' ? `${mapped.message} (${mapped.code})` : mapped.message);
     } finally {
       setIsLoading(false);
     }
@@ -516,7 +548,10 @@ function LoginContent() {
                       type="button"
                       onClick={() => {
                         setIsOtpSent(false);
+                        setConfirmationResult(null);
                         setOtpCode('');
+                        setError(null);
+                        setSuccessMessage(null);
                       }}
                       className="text-[11px] font-bold text-[#D97706] hover:underline cursor-pointer"
                     >
@@ -525,7 +560,9 @@ function LoginContent() {
                   </div>
                   <input
                     type="text"
-                    placeholder="123456"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="• • • • • •"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                     maxLength={6}
@@ -533,9 +570,19 @@ function LoginContent() {
                     required
                     autoFocus
                   />
-                  <p className="text-[10px] text-[#71717A] text-center mt-1">
-                    Sent to +91 {phone} via Firebase Authentication
-                  </p>
+                  <div className="flex items-center justify-between mt-1.5 px-1">
+                    <p className="text-[10px] text-[#71717A]">
+                      Sent to +91 {phone.replace(/\D/g, '').slice(-10)} via Firebase SMS
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResendOtp}
+                      disabled={resendCooldown > 0 || isLoading}
+                      className="text-[11px] font-bold text-[#D97706] hover:underline disabled:text-[#A1A1AA] disabled:no-underline cursor-pointer"
+                    >
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                    </button>
+                  </div>
                 </div>
 
                 <button

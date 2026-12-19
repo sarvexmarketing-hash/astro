@@ -14,6 +14,7 @@ interface AuthContextType {
   verificationStatus: 'pending' | 'approved' | 'rejected' | 'resubmit';
   login: (data: { email?: string; phone?: string; password: string }) => Promise<void>;
   register: (data: { email?: string; phone?: string; password: string; fullName: string; avatarUrl?: string }) => Promise<void>;
+  firebaseAuth: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -63,6 +64,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshUser();
   };
 
+  const firebaseAuth = async (idToken: string) => {
+    await authService.firebaseAuth(idToken);
+    await refreshUser();
+  };
+
   const logout = async () => {
     await authService.logout();
     setUser(null);
@@ -102,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verificationStatus,
         login,
         register,
+        firebaseAuth,
         logout,
         refreshUser,
       }}

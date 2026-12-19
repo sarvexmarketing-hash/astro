@@ -1,21 +1,29 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
-import Image from "next/image";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import {
+  setupAndRenderRecaptcha,
+  sendPhoneOtpFirebaseWeb,
+  formatIndianPhoneE164,
+  mapFirebasePhoneError,
+} from "@/lib/firebase";
+import { ConfirmationResult, RecaptchaVerifier } from "firebase/auth";
 import { Phone, Lock, Eye, EyeOff, Loader2, ArrowLeft } from "lucide-react";
 
 function AstrologerLoginScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get("redirect") || "/dashboard";
-  const { login } = useAuth();
+  const { login, firebaseAuth } = useAuth();
 
   // Screen states
   const [isPhoneMode, setIsPhoneMode] = useState(false); // default password mode for instant login
   const [isOtpStep, setIsOtpStep] = useState(false);
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   // Form states
   const [phoneInput, setPhoneInput] = useState("");
@@ -27,6 +35,30 @@ function AstrologerLoginScreenContent() {
   // UI state
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const isSendingOtpRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    return () => {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,43 +86,108 @@ function AstrologerLoginScreenContent() {
     }
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const dispatchFirebaseOtp = async () => {
+    if (isSendingOtpRef.current) return;
     setErrorMessage(null);
+    setSuccessMessage(null);
 
-    const cleanPhone = phoneInput.replace(/\D/g, "");
-    if (cleanPhone.length < 10) {
-      setErrorMessage("Please enter a valid 10-digit mobile number.");
+    let formattedPhone = "";
+    try {
+      formattedPhone = formatIndianPhoneE164(phoneInput);
+    } catch (fmtErr: any) {
+      setErrorMessage(fmtErr.message || "Please enter a valid 10-digit Indian mobile number.");
       return;
     }
 
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      isSendingOtpRef.current = true;
+      setIsLoading(true);
+
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+
+      const verifier = await setupAndRenderRecaptcha("astrologer-recaptcha-container", () => {
+        setErrorMessage("reCAPTCHA verification expired. Please try sending the OTP again.");
+      });
+      recaptchaVerifierRef.current = verifier;
+
+      const confirmation = await sendPhoneOtpFirebaseWeb(formattedPhone, verifier);
+      setConfirmationResult(confirmation);
       setIsOtpStep(true);
-    }, 600);
+      setResendCooldown(60);
+      setSuccessMessage(`OTP sent successfully to ${formattedPhone}`);
+    } catch (firebaseErr: any) {
+      console.error("[Astrologer Firebase Phone Auth] SMS send failed:", {
+        code: firebaseErr?.code,
+        message: firebaseErr?.message,
+        err: firebaseErr,
+      });
+      const mapped = mapFirebasePhoneError(firebaseErr);
+      setErrorMessage(mapped.code && mapped.code !== "auth/unknown" ? `${mapped.message} (${mapped.code})` : mapped.message);
+      if (mapped.code === "auth/too-many-requests") {
+        setResendCooldown(60);
+      }
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+    } finally {
+      isSendingOtpRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchFirebaseOtp();
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || isLoading || isSendingOtpRef.current) return;
+    setOtpInput("");
+    await dispatchFirebaseOtp();
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
 
-    if (otpInput.length < 4) {
-      setErrorMessage("Please enter the complete verification code.");
+    const trimmedOtp = otpInput.trim().replace(/\D/g, "");
+    if (trimmedOtp.length !== 6) {
+      setErrorMessage("Please enter the complete 6-digit SMS verification code.");
+      return;
+    }
+    if (!confirmationResult) {
+      setErrorMessage("OTP session expired or not initialized. Please request a new OTP.");
+      setIsOtpStep(false);
       return;
     }
 
     try {
       setIsLoading(true);
-      // Backend direct login / OTP
-      await login({
-        phone: `+91${phoneInput.replace(/\D/g, "")}`,
-        password: "Password123!", // test fallback or OTP token
-      });
+      const userCredential = await confirmationResult.confirm(trimmedOtp);
+      const idToken = await userCredential.user.getIdToken(true);
+      await firebaseAuth(idToken);
       router.replace(redirectUrl);
     } catch (err: any) {
-      // If default pass didn't work, direct mock session or show error
-      setErrorMessage(err.message || "OTP verification failed. Please check the code.");
+      console.error("[Astrologer Firebase Phone Auth] Verify failed:", {
+        code: err?.code,
+        message: err?.message,
+        err,
+      });
+      const mapped = mapFirebasePhoneError(err);
+      setErrorMessage(mapped.code && mapped.code !== "auth/unknown" ? `${mapped.message} (${mapped.code})` : mapped.message);
     } finally {
       setIsLoading(false);
     }
@@ -98,6 +195,7 @@ function AstrologerLoginScreenContent() {
 
   return (
     <div className="min-h-screen bg-[#FFFDF7] flex flex-col justify-center items-center px-6 py-12">
+      <div id="astrologer-recaptcha-container" />
       <div className="w-full max-w-sm mx-auto flex flex-col items-center">
         {/* Logo & Header (LoginScreen.kt lines 68-105) */}
         <div className="w-[72px] h-[72px] relative mb-3">
@@ -123,10 +221,15 @@ function AstrologerLoginScreenContent() {
           Sign in to manage your consultations, poojas, and earnings
         </p>
 
-        {/* Error Display (LoginScreen.kt line 151) */}
+        {/* Error / Success Display */}
         {errorMessage && (
           <div className="w-full mt-6 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs text-center font-medium">
             {errorMessage}
+          </div>
+        )}
+        {successMessage && !errorMessage && (
+          <div className="w-full mt-6 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs text-center font-medium">
+            {successMessage}
           </div>
         )}
 
@@ -235,17 +338,30 @@ function AstrologerLoginScreenContent() {
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOtpStep(false);
-                  setOtpInput("");
-                }}
-                className="inline-flex items-center gap-1.5 text-xs text-[#78350F] hover:underline pt-2 font-medium"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Change Mobile Number</span>
-              </button>
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOtpStep(false);
+                    setConfirmationResult(null);
+                    setOtpInput("");
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-[#78350F] hover:underline font-medium cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Change Mobile Number</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resendCooldown > 0 || isLoading}
+                  className="text-xs font-bold text-[#D97706] hover:underline disabled:text-[#A1A1AA] disabled:no-underline cursor-pointer"
+                >
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend OTP"}
+                </button>
+              </div>
             </form>
           )
         ) : (

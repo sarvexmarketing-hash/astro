@@ -1,11 +1,12 @@
-import { api, setToken, clearToken } from '../lib/api-client';
+import { api, setToken, clearToken, getRefreshToken } from '../lib/api-client';
+import { signOutFirebase } from '../lib/firebase';
 import { User } from '../lib/types';
 
 export const authService = {
   async register(data: { email?: string; phone?: string; password: string; fullName: string; role?: string }) {
     const res = await api.post('/auth/register', { ...data, role: data.role || 'customer' });
     if (res.data?.accessToken) {
-      setToken(res.data.accessToken);
+      setToken(res.data.accessToken, res.data.refreshToken);
     }
     return res.data;
   },
@@ -13,7 +14,7 @@ export const authService = {
   async login(data: { email?: string; phone?: string; password: string }) {
     const res = await api.post('/auth/login', data);
     if (res.data?.accessToken) {
-      setToken(res.data.accessToken);
+      setToken(res.data.accessToken, res.data.refreshToken);
     }
     return res.data;
   },
@@ -21,7 +22,7 @@ export const authService = {
   async googleAuth(idToken: string) {
     const res = await api.post('/auth/google', { idToken });
     if (res.data?.accessToken) {
-      setToken(res.data.accessToken);
+      setToken(res.data.accessToken, res.data.refreshToken);
     }
     return res.data;
   },
@@ -29,7 +30,7 @@ export const authService = {
   async firebaseAuth(idToken: string) {
     const res = await api.post('/auth/firebase', { idToken });
     if (res.data?.accessToken) {
-      setToken(res.data.accessToken);
+      setToken(res.data.accessToken, res.data.refreshToken);
     }
     return res.data;
   },
@@ -51,10 +52,12 @@ export const authService = {
 
   async logout(): Promise<void> {
     try {
-      await api.post('/auth/logout');
+      const refreshToken = getRefreshToken();
+      await api.post('/auth/logout', refreshToken ? { refreshToken } : undefined);
     } catch {
       // Ignore network errors on logout
     } finally {
+      await signOutFirebase();
       clearToken();
     }
   },
