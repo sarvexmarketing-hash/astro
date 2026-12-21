@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usersService } from '../../services/users';
 import { walletService } from '../../services/wallet';
 import { deriveNameFromEmail, Transaction } from '../../lib/types';
+import { matchBirthPlacePreset } from '../../lib/places';
 import {
   User as UserIcon,
   Phone,
@@ -136,12 +137,20 @@ export default function ProfilePage() {
       setIsSaving(true);
       setError(null);
       setMessage(null);
+      const matchedPlace = placeOfBirth.trim() ? matchBirthPlacePreset(placeOfBirth.trim()) : null;
       await usersService.updateProfile({
         fullName: fullName.trim(),
         avatarUrl: avatarUrl.trim() || undefined,
         dateOfBirth: dateOfBirth || undefined,
         timeOfBirth: timeOfBirth || undefined,
         placeOfBirth: placeOfBirth.trim() || undefined,
+        ...(matchedPlace
+          ? {
+              latitude: matchedPlace.latitude,
+              longitude: matchedPlace.longitude,
+              timezone: matchedPlace.timezone,
+            }
+          : {}),
         gender: gender || undefined,
         bio: bio.trim() || undefined,
       });

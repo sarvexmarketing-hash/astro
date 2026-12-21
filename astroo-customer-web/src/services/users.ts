@@ -8,6 +8,9 @@ export const usersService = {
     dateOfBirth?: string;
     timeOfBirth?: string;
     placeOfBirth?: string;
+    latitude?: number;
+    longitude?: number;
+    timezone?: string;
     gender?: string;
     bio?: string;
   }) {

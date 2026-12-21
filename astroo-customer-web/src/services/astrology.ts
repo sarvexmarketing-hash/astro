@@ -60,31 +60,16 @@ export const astrologyService = {
     return res.data || [];
   },
 
-  async getDailyHoroscope(sign: string) {
-    // Returns daily astrological forecast for given zodiac sign
-    const signDescriptions: Record<string, string> = {
-      aries: "Dynamic day ahead! Mars enhances your courage, enabling breakthrough decisions in career and personal goals.",
-      taurus: "Financial stability and warmth at home. Venus fosters harmonious conversations and creative problem-solving.",
-      gemini: "High mental agility today. Communication channels open up opportunities for collaborative projects.",
-      cancer: "Emotional intuition is at its peak. Deepen bonds with loved ones and focus on peaceful domestic reflection.",
-      leo: "Solar radiance brings leadership recognition. Trust your instincts when presenting ideas or managing responsibilities.",
-      virgo: "Meticulous organization pays dividends. Health and wellness efforts initiated today will yield long-term gains.",
-      libra: "Balance returns to interpersonal dynamics. A favorable time for signing contracts or making mutual agreements.",
-      scorpio: "Transformative planetary transits highlight spiritual focus and insight. Meditation brings tremendous peace.",
-      sagittarius: "Optimism and expansive thinking define your day. Learning, higher studies, or spiritual discussions inspire you.",
-      capricorn: "Disciplined effort brings material clarity. Professional achievements align with your long-term roadmap.",
-      aquarius: "Inventive ideas and visionary thinking. Connect with community or friends for impactful brainstorming.",
-      pisces: "Spiritual resonance and compassionate connections. Trust your inner guidance for meaningful progress.",
-    };
+  async getDailyHoroscope(sign: string, dateIst?: string) {
+    const query = dateIst ? `?date=${encodeURIComponent(dateIst)}` : '';
+    const res = await api.get(`/astrology/horoscope/${encodeURIComponent(sign.toLowerCase())}${query}`);
+    return res.data;
+  },
 
-    return {
-      sign,
-      prediction:
-        signDescriptions[sign.toLowerCase()] ||
-        "Planetary positions align favorably today. Chant the Gayatri Mantra for clarity and harmony.",
-      lucky_number: ((sign.length * 3) % 9) + 1,
-      lucky_color: ["Yellow", "Gold", "Saffron", "Emerald Green", "Royal White"][sign.length % 5],
-    };
+  async getAllDailyHoroscopes(dateIst?: string) {
+    const query = dateIst ? `?date=${encodeURIComponent(dateIst)}` : '';
+    const res = await api.get(`/astrology/horoscope${query}`);
+    return res.data || [];
   },
 
   async getSavedKundlis() {

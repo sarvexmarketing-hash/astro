@@ -50,19 +50,28 @@ const HERO_ASTROLOGERS = [
 ];
 
 const ZODIAC_SIGNS = [
-  { name: "Aries", sanskrit: "Mesh", icon: "♈", dates: "Mar 21 - Apr 19" },
-  { name: "Taurus", sanskrit: "Vrishabh", icon: "♉", dates: "Apr 20 - May 20" },
-  { name: "Gemini", sanskrit: "Mithun", icon: "♊", dates: "May 21 - Jun 20" },
-  { name: "Cancer", sanskrit: "Kark", icon: "♋", dates: "Jun 21 - Jul 22" },
-  { name: "Leo", sanskrit: "Simha", icon: "♌", dates: "Jul 23 - Aug 22" },
-  { name: "Virgo", sanskrit: "Kanya", icon: "♍", dates: "Aug 23 - Sep 22" },
-  { name: "Libra", sanskrit: "Tula", icon: "♎", dates: "Sep 23 - Oct 22" },
-  { name: "Scorpio", sanskrit: "Vrishchik", icon: "♏", dates: "Oct 23 - Nov 21" },
-  { name: "Sagittarius", sanskrit: "Dhanu", icon: "♐", dates: "Nov 22 - Dec 21" },
-  { name: "Capricorn", sanskrit: "Makar", icon: "♑", dates: "Dec 22 - Jan 19" },
-  { name: "Aquarius", sanskrit: "Kumbh", icon: "♒", dates: "Jan 20 - Feb 18" },
-  { name: "Pisces", sanskrit: "Meen", icon: "♓", dates: "Feb 19 - Mar 20" },
+  { name: "Aries", sanskrit: "Mesha", telugu: "మేష రాశి", icon: "♈", dates: "Mar 21 - Apr 19" },
+  { name: "Taurus", sanskrit: "Vrishabha", telugu: "వృషభ రాశి", icon: "♉", dates: "Apr 20 - May 20" },
+  { name: "Gemini", sanskrit: "Mithuna", telugu: "మిథున రాశి", icon: "♊", dates: "May 21 - Jun 20" },
+  { name: "Cancer", sanskrit: "Karka", telugu: "కర్కాటక రాశి", icon: "♋", dates: "Jun 21 - Jul 22" },
+  { name: "Leo", sanskrit: "Simha", telugu: "సింహ రాశి", icon: "♌", dates: "Jul 23 - Aug 22" },
+  { name: "Virgo", sanskrit: "Kanya", telugu: "కన్యా రాశి", icon: "♍", dates: "Aug 23 - Sep 22" },
+  { name: "Libra", sanskrit: "Tula", telugu: "తులా రాశి", icon: "♎", dates: "Sep 23 - Oct 22" },
+  { name: "Scorpio", sanskrit: "Vrishchika", telugu: "వృశ్చిక రాశి", icon: "♏", dates: "Oct 23 - Nov 21" },
+  { name: "Sagittarius", sanskrit: "Dhanu", telugu: "ధనుస్సు రాశి", icon: "♐", dates: "Nov 22 - Dec 21" },
+  { name: "Capricorn", sanskrit: "Makara", telugu: "మకర రాశి", icon: "♑", dates: "Dec 22 - Jan 19" },
+  { name: "Aquarius", sanskrit: "Kumbha", telugu: "కుంభ రాశి", icon: "♒", dates: "Jan 20 - Feb 18" },
+  { name: "Pisces", sanskrit: "Meena", telugu: "మీన రాశి", icon: "♓", dates: "Feb 19 - Mar 20" },
 ];
+
+function getIstDateClient(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
 const SAMPLE_BLOGS = [
   {
@@ -120,12 +129,13 @@ export default function HomePage() {
   const [astrologers, setAstrologers] = useState<Astrologer[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
 
-  // Horoscope state
+  // Horoscope state (strictly IST-dated per selected sign, never stale placeholder copy)
   const [selectedSign, setSelectedSign] = useState("Aries");
-  const [horoscopePrediction, setHoroscopePrediction] = useState<string>(
-    "Auspicious cosmic energies surround you today. New opportunities in your professional realm bring positive financial returns."
-  );
-  const [horoscopeLoading, setHoroscopeLoading] = useState(false);
+  const [horoscopeLang, setHoroscopeLang] = useState<"en" | "te">("en");
+  const [horoscopeDateIst, setHoroscopeDateIst] = useState<string>(() => getIstDateClient());
+  const [horoscopeData, setHoroscopeData] = useState<any | null>(null);
+  const [horoscopeLoading, setHoroscopeLoading] = useState(true);
+  const [horoscopeError, setHoroscopeError] = useState<string | null>(null);
 
   // Dialogs state (HomeScreen.kt line 290-346)
   const [corporateTitle, setCorporateTitle] = useState<string | null>(null);
@@ -211,17 +221,50 @@ export default function HomePage() {
     };
   }, [socket]);
 
-  // Fetch daily horoscope
+  // Sync IST date across midnight / focus / tab switches so daily horoscope never goes stale
   useEffect(() => {
+    const checkDate = () => {
+      const currentIst = getIstDateClient();
+      setHoroscopeDateIst((prev) => (prev !== currentIst ? currentIst : prev));
+    };
+    const timer = setInterval(checkDate, 60000);
+    window.addEventListener("focus", checkDate);
+    document.addEventListener("visibilitychange", checkDate);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", checkDate);
+      document.removeEventListener("visibilitychange", checkDate);
+    };
+  }, []);
+
+  // Fetch daily horoscope for selected sign and IST date with stale-response cancellation
+  useEffect(() => {
+    let cancelled = false;
+    const requestedSign = selectedSign.toLowerCase();
     setHoroscopeLoading(true);
+    setHoroscopeError(null);
+
     astrologyService
-      .getDailyHoroscope(selectedSign.toLowerCase())
+      .getDailyHoroscope(requestedSign, horoscopeDateIst)
       .then((data) => {
-        if (data?.prediction) setHoroscopePrediction(data.prediction);
+        if (cancelled) return;
+        if (data && data.sign === requestedSign) {
+          setHoroscopeData(data);
+        }
       })
-      .catch(() => {})
-      .finally(() => setHoroscopeLoading(false));
-  }, [selectedSign]);
+      .catch((err: any) => {
+        if (!cancelled) {
+          setHoroscopeError(err?.message || "Could not load today's horoscope");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHoroscopeLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSign, horoscopeDateIst]);
 
   const handleCorporateClick = (title: string) => {
     const texts: Record<string, string> = {
@@ -656,18 +699,127 @@ export default function HomePage() {
           </div>
 
           {/* Forecast Box */}
-          <div className="p-5 rounded-3xl bg-[#FEF3C7]/40 border border-[#FDE68A] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-bold text-[#78350F]">
-                {selectedSign} ({ZODIAC_SIGNS.find((z) => z.name === selectedSign)?.sanskrit}) Today&apos;s Forecast
-              </span>
-              <span className="text-xs font-bold text-[#92400E] bg-[#FEF08A] px-2.5 py-0.5 rounded-full border border-[#F7C93E]">
-                Today
-              </span>
+          <div className="p-5 rounded-3xl bg-[#FEF3C7]/40 border border-[#FDE68A] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs sm:text-sm font-bold text-[#78350F] block">
+                  {selectedSign} ({ZODIAC_SIGNS.find((z) => z.name === selectedSign)?.sanskrit} •{" "}
+                  {ZODIAC_SIGNS.find((z) => z.name === selectedSign)?.telugu}) Forecast
+                </span>
+                <span className="text-[11px] text-[#78350F]/80">
+                  {horoscopeData
+                    ? `Moon Transit: ${horoscopeLang === "te" ? horoscopeData.moonRashiTodayTelugu : horoscopeData.moonRashiToday} • Nakshatra: ${horoscopeData.nakshatraToday}`
+                    : "Computed via Vedic Chandra Gochar"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-full bg-white border border-[#FDE68A] p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setHoroscopeLang("en")}
+                    className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                      horoscopeLang === "en" ? "bg-[#F7C93E] text-[#18181B]" : "text-[#71717A]"
+                    }`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHoroscopeLang("te")}
+                    className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                      horoscopeLang === "te" ? "bg-[#F7C93E] text-[#18181B]" : "text-[#71717A]"
+                    }`}
+                  >
+                    తెలుగు
+                  </button>
+                </div>
+                <span className="text-xs font-bold text-[#92400E] bg-[#FEF08A] px-2.5 py-0.5 rounded-full border border-[#F7C93E]">
+                  {horoscopeData?.dateIst || horoscopeDateIst} (IST)
+                </span>
+              </div>
             </div>
-            <p className="text-xs sm:text-sm text-[#1E1E1E] leading-relaxed">
-              {horoscopePrediction}
-            </p>
+
+            {horoscopeLoading && !horoscopeData ? (
+              <p className="text-xs sm:text-sm text-[#78350F]/70 animate-pulse">
+                Calculating daily planetary Gochar for {selectedSign}...
+              </p>
+            ) : horoscopeError && !horoscopeData ? (
+              <p className="text-xs sm:text-sm text-[#991B1B] font-medium">{horoscopeError}</p>
+            ) : horoscopeData ? (
+              <div className="space-y-3">
+                <p className="text-xs sm:text-sm text-[#1E1E1E] leading-relaxed font-medium">
+                  {horoscopeLang === "te" ? horoscopeData.predictionTe : horoscopeData.predictionEn}
+                </p>
+
+                {horoscopeData.sections && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                    <div className="p-2.5 rounded-xl bg-white/80 border border-[#FDE68A]/80">
+                      <span className="font-bold text-[#78350F] block">
+                        {horoscopeLang === "te" ? "కెరీర్ & ఉద్యోగం" : "Career"}
+                      </span>
+                      <span className="text-[#52525B]">
+                        {horoscopeLang === "te"
+                          ? horoscopeData.sections.career?.te
+                          : horoscopeData.sections.career?.en}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white/80 border border-[#FDE68A]/80">
+                      <span className="font-bold text-[#78350F] block">
+                        {horoscopeLang === "te" ? "ఆర్థిక స్థితి" : "Finance"}
+                      </span>
+                      <span className="text-[#52525B]">
+                        {horoscopeLang === "te"
+                          ? horoscopeData.sections.finance?.te
+                          : horoscopeData.sections.finance?.en}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white/80 border border-[#FDE68A]/80">
+                      <span className="font-bold text-[#78350F] block">
+                        {horoscopeLang === "te" ? "ప్రేమ & కుటుంబం" : "Love & Family"}
+                      </span>
+                      <span className="text-[#52525B]">
+                        {horoscopeLang === "te"
+                          ? horoscopeData.sections.love?.te
+                          : horoscopeData.sections.love?.en}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white/80 border border-[#FDE68A]/80">
+                      <span className="font-bold text-[#78350F] block">
+                        {horoscopeLang === "te" ? "ఆరోగ్యం" : "Health"}
+                      </span>
+                      <span className="text-[#52525B]">
+                        {horoscopeLang === "te"
+                          ? horoscopeData.sections.health?.te
+                          : horoscopeData.sections.health?.en}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#78350F]">
+                  <div className="flex flex-wrap gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#FDE68A] font-semibold">
+                      {horoscopeLang === "te" ? "శుభ సంఖ్య" : "Lucky No"}: {horoscopeData.luckyNumber}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#FDE68A] font-semibold">
+                      {horoscopeLang === "te" ? "శుభ రంగు" : "Lucky Color"}:{" "}
+                      {horoscopeLang === "te" ? horoscopeData.luckyColorTelugu : horoscopeData.luckyColor}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#FDE68A] font-semibold">
+                      Gochar Bhava: #{horoscopeData.gocharHouse}
+                    </span>
+                  </div>
+                  {horoscopeData.sections?.remedy && (
+                    <span className="text-[11px] italic text-[#92400E]">
+                      {horoscopeLang === "te" ? "పరిహారం: " : "Remedy: "}
+                      {horoscopeLang === "te"
+                        ? horoscopeData.sections.remedy.te
+                        : horoscopeData.sections.remedy.en}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
 
