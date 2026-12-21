@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { usersService } from '../services/users';
+import { api } from '../lib/api-client';
 import AstrologerSidebar from './AstrologerSidebar';
 import AstrologerHeader from './AstrologerHeader';
 import GlobalCallListener from './GlobalCallListener';
@@ -80,6 +81,17 @@ export default function PortalGuard({ children }: PortalGuardProps) {
       }
     }
   }, [isLoading, isAuthenticated, isAstrologer, isPublicRoute, pathname, router]);
+
+  // 20-second presence heartbeat so backend knows astrologer device is actively awake/connected
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !isAstrologer || !isVerifiedAstrologer || isPublicRoute) return;
+    const sendHeartbeat = () => {
+      api.post('/astrologers/heartbeat', {}).catch(() => {});
+    };
+    sendHeartbeat();
+    const hbInterval = setInterval(sendHeartbeat, 20000);
+    return () => clearInterval(hbInterval);
+  }, [isLoading, isAuthenticated, isAstrologer, isVerifiedAstrologer, isPublicRoute]);
 
   // If viewing public route (Login, Register, or Privacy Policy), render without sidebar/header shell
   if (isPublicRoute) {

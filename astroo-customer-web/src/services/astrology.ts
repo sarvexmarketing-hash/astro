@@ -31,12 +31,19 @@ export const astrologyService = {
     return res.data || [];
   },
 
+  async getMuhuratAstrologers() {
+    const res = await api.get('/muhurat/astrologers');
+    return res.data || [];
+  },
+
   async createMuhuratOrder(data: {
     serviceId?: string;
     eventType: string;
     eventName?: string;
     startDate: string;
     endDate?: string;
+    requestedTime?: string;
+    astrologerId?: string;
     place?: string;
     latitude?: number;
     longitude?: number;

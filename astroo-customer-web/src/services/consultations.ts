@@ -70,4 +70,14 @@ export const consultationsService = {
     const res = await api.post('/chat/send', data);
     return res.data || res.message;
   },
+
+  async requestCallback(data: {
+    astrologerId: string;
+    consultationType?: 'call' | 'video';
+    preferredTime?: string;
+    notes?: string;
+  }): Promise<any> {
+    const res = await api.post('/consultations/callback-request', data);
+    return res.data || res;
+  },
 };

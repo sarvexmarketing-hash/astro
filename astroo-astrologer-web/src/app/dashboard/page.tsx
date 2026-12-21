@@ -52,6 +52,8 @@ export default function AstrologerDashboard() {
   const [profile, setProfile] = useState<AstrologerProfile | null>(null);
   const [earningsData, setEarningsData] = useState<EarningsData | null>(null);
   const [pendingRequests, setPendingRequests] = useState<Consultation[]>([]);
+  const [muhuratOrders, setMuhuratOrders] = useState<any[]>([]);
+  const [callbackRequests, setCallbackRequests] = useState<any[]>([]);
   const [isOnline, setIsOnline] = useState(false);
   const [chatEnabled, setChatEnabled] = useState(true);
   const [callEnabled, setCallEnabled] = useState(true);
@@ -69,17 +71,31 @@ export default function AstrologerDashboard() {
       }
     };
     window.addEventListener('astro_online_status_changed', handleSyncStatus);
-    return () => window.removeEventListener('astro_online_status_changed', handleSyncStatus);
+    const refreshMuhurats = () => {
+      consultationsService.listMuhuratOrders().then((rows) => setMuhuratOrders(rows || [])).catch(() => {});
+    };
+    const refreshCallbacks = () => {
+      consultationsService.listCallbacks().then((rows) => setCallbackRequests(rows || [])).catch(() => {});
+    };
+    window.addEventListener('astro_muhurat_assigned', refreshMuhurats);
+    window.addEventListener('astro_callback_requested', refreshCallbacks);
+    return () => {
+      window.removeEventListener('astro_online_status_changed', handleSyncStatus);
+      window.removeEventListener('astro_muhurat_assigned', refreshMuhurats);
+      window.removeEventListener('astro_callback_requested', refreshCallbacks);
+    };
   }, []);
 
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      const [prof, earnings, requests, history] = await Promise.allSettled([
+      const [prof, earnings, requests, history, muhurats, callbacks] = await Promise.allSettled([
         astrologerService.getMyProfile(),
         astrologerService.getEarnings(),
         consultationsService.listRequests(),
         consultationsService.getHistory(),
+        consultationsService.listMuhuratOrders(),
+        consultationsService.listCallbacks(),
       ]);
 
       if (prof.status === "fulfilled") {
@@ -93,6 +109,12 @@ export default function AstrologerDashboard() {
       }
       if (requests.status === "fulfilled") {
         setPendingRequests(requests.value || []);
+      }
+      if (muhurats.status === "fulfilled") {
+        setMuhuratOrders(Array.isArray(muhurats.value) ? muhurats.value : []);
+      }
+      if (callbacks.status === "fulfilled") {
+        setCallbackRequests(Array.isArray(callbacks.value) ? callbacks.value : []);
       }
       if (history.status === "fulfilled" && history.value && history.value.length > 0) {
         const liveCalls: RecentHistoryItem[] = [];
@@ -509,6 +531,113 @@ export default function AstrologerDashboard() {
             </div>
           )}
         </div>
+
+        {/* Assigned Muhurat Bookings Requiring Vendor Action */}
+        {muhuratOrders.filter((m) => ['ASSIGNED', 'CONFIRMED', 'ACCEPTED'].includes(String(m.status || '').toUpperCase())).length > 0 && (
+          <div className="bg-white rounded-3xl border border-[#FDE68A] p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-[#18181B]">
+                🕉️ Assigned Muhurat Bookings
+              </h3>
+              <Link href="/consultations?tab=muhurat" className="text-xs font-bold text-[#D97706] hover:underline">
+                Manage All
+              </Link>
+            </div>
+            <div className="space-y-2.5">
+              {muhuratOrders
+                .filter((m) => ['ASSIGNED', 'CONFIRMED', 'ACCEPTED'].includes(String(m.status || '').toUpperCase()))
+                .slice(0, 4)
+                .map((m) => {
+                  const st = String(m.status || '').toUpperCase();
+                  return (
+                    <div key={m.id} className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#FDE68A] flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#18181B] truncate">
+                          {m.service_icon || '🕉️'} {m.event_name || m.service_name}
+                        </p>
+                        <p className="text-[11px] text-[#71717A] mt-0.5">
+                          {m.customer_display_name || 'Seeker'} • {String(m.start_date || '').slice(0, 10)}
+                          {m.requested_time ? ` (${m.requested_time})` : ''} • {m.place || 'India'}
+                        </p>
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                          {st}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(st === 'ASSIGNED' || st === 'CONFIRMED') ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await consultationsService.respondMuhuratOrder(m.id, 'ACCEPT').catch(() => {});
+                                const updated = await consultationsService.listMuhuratOrders().catch(() => []);
+                                setMuhuratOrders(updated || []);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const reason = window.prompt('Reason for declining:') || 'Unavailable';
+                                await consultationsService.respondMuhuratOrder(m.id, 'REJECT', reason).catch(() => {});
+                                const updated = await consultationsService.listMuhuratOrders().catch(() => []);
+                                setMuhuratOrders(updated || []);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : (
+                          <Link href="/consultations?tab=muhurat" className="px-3 py-1.5 rounded-xl bg-[#FEF08A] text-[#78350F] text-xs font-bold">
+                            Open
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        {/* Customer Callback Requests */}
+        {callbackRequests.filter((c) => String(c.status || '').toUpperCase() === 'PENDING').length > 0 && (
+          <div className="bg-white rounded-3xl border border-[#FDE68A] p-5 shadow-xs space-y-3">
+            <h3 className="text-sm font-black text-[#18181B]">📞 Pending Callback Requests</h3>
+            <div className="space-y-2">
+              {callbackRequests
+                .filter((c) => String(c.status || '').toUpperCase() === 'PENDING')
+                .slice(0, 5)
+                .map((cb) => (
+                  <div key={cb.id} className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#FDE68A] flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#18181B] truncate">
+                        {cb.customer_name || cb.profile_name || 'Seeker'} ({cb.consultation_type || 'call'})
+                      </p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Requested {new Date(cb.created_at).toLocaleString()}
+                        {cb.preferred_time ? ` • Preferred: ${cb.preferred_time}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await consultationsService.updateCallbackStatus(cb.id, 'completed').catch(() => {});
+                        const refreshed = await consultationsService.listCallbacks().catch(() => []);
+                        setCallbackRequests(refreshed || []);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 cursor-pointer"
+                    >
+                      Mark Done
+                    </button>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* ========================================================================= */}
         {/* 2.5 RECENT CALLS & CONSULTATION HISTORY (Matching Uploaded Screenshot)    */}

@@ -248,13 +248,23 @@ function BookingsAndHistoryContent() {
                         <p className="text-xs font-semibold text-[#B45309] mt-0.5">{m.telugu_name}</p>
                       )}
                       <p className="text-xs text-[#71717A] mt-1">
-                        {m.place ? `Place: ${m.place}` : ""} • Preferred Date: {String(m.start_date || "").slice(0, 10)}
+                        {m.place ? `Place: ${m.place} • ` : ""}Preferred Date: {String(m.start_date || "").slice(0, 10)}
+                        {m.requested_time ? ` (${m.requested_time})` : ""}
                       </p>
-                      {m.astrologer_name && (
-                        <p className="text-xs text-[#166534] font-semibold mt-0.5">
-                          Assigned Pandit: {m.astrologer_name}
+                      {m.astrologer_name ? (
+                        <div className="flex items-center gap-2 mt-1.5">
+                          {m.astrologer_avatar && (
+                            <img src={m.astrologer_avatar} alt={m.astrologer_name} className="w-5 h-5 rounded-full object-cover" />
+                          )}
+                          <p className="text-xs text-[#166534] font-semibold">
+                            Assigned Pandit: {m.astrologer_name}
+                          </p>
+                        </div>
+                      ) : m.payment_status === "paid" ? (
+                        <p className="text-[11px] text-[#B45309] font-medium mt-1">
+                          Awaiting astrologer assignment by Admin
                         </p>
-                      )}
+                      ) : null}
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <span
@@ -266,7 +276,17 @@ function BookingsAndHistoryContent() {
                       >
                         {m.payment_status === "paid" ? "PAID" : "PAYMENT PENDING"}
                       </span>
-                      <span className="text-[10px] uppercase font-bold text-[#71717A]">{m.status}</span>
+                      <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md ${
+                        String(m.status).toUpperCase() === "ACCEPTED" || String(m.status).toUpperCase() === "COMPLETED"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : String(m.status).toUpperCase() === "REJECTED" || String(m.status).toUpperCase() === "CANCELLED"
+                          ? "bg-rose-50 text-rose-700"
+                          : String(m.status).toUpperCase() === "ASSIGNED" || String(m.status).toUpperCase() === "IN_PROGRESS"
+                          ? "bg-blue-50 text-blue-700"
+                          : "bg-amber-50 text-amber-700"
+                      }`}>
+                        {String(m.status || "CONFIRMED").replace(/_/g, " ")}
+                      </span>
                     </div>
                   </div>
 

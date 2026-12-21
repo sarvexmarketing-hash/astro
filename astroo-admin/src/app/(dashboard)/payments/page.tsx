@@ -12,6 +12,7 @@ import { toast } from "sonner"
 export default function PaymentsPage() {
   const [activeTab, setActiveTab] = useState<"recharges" | "payouts" | "banks" | "consultations">("recharges")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [reconFilter, setReconFilter] = useState("all")
   const [loading, setLoading] = useState(true)
 
   const [recharges, setRecharges] = useState<any[]>([])
@@ -26,7 +27,7 @@ export default function PaymentsPage() {
     setLoading(true)
     try {
       const [rchRes, payRes, bankRes, consRes] = await Promise.all([
-        api.get(`/admin/recharges?status=${statusFilter}&limit=100`).catch(() => null),
+        api.get(`/admin/recharges?status=${statusFilter}&filter=${reconFilter}&limit=100`).catch(() => null),
         api.get(`/admin/payouts`).catch(() => null),
         api.get(`/admin/bank-accounts`).catch(() => null),
         api.get(`/admin/consultations?limit=80`).catch(() => null),
@@ -56,7 +57,43 @@ export default function PaymentsPage() {
 
   useEffect(() => {
     loadAll()
-  }, [statusFilter])
+  }, [statusFilter, reconFilter])
+
+  const handleReconcilePayment = async (paymentOrOrderId: string) => {
+    try {
+      setBusyId(paymentOrOrderId)
+      const res = await api.post(`/admin/payments/${encodeURIComponent(paymentOrOrderId)}/reconcile`, {})
+      if (res?.success) {
+        toast.success(res.message || "Payment reconciled successfully")
+        await loadAll()
+      } else {
+        toast.error(res?.error || "Reconciliation failed")
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Reconciliation failed")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleRefundPayment = async (paymentId: string) => {
+    const reason = window.prompt("Enter refund reason:", "Duplicate or erroneous payment")
+    if (!reason) return
+    try {
+      setBusyId(paymentId)
+      const res = await api.post(`/admin/payments/${encodeURIComponent(paymentId)}/refund`, { reason })
+      if (res?.success) {
+        toast.success(res.message || "Refund processed successfully")
+        await loadAll()
+      } else {
+        toast.error(res?.error || "Refund failed")
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Refund failed")
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   const handlePayoutAction = async (
     id: string,
@@ -139,6 +176,11 @@ export default function PaymentsPage() {
             <p className="text-xs text-muted-foreground mt-1">
               {rechargeSummary?.paidCount || 0} paid • {rechargeSummary?.failedOrRefundedCount || 0} failed/refunded
             </p>
+            {(Number(rechargeSummary?.uncreditedSuccessCount || 0) > 0 || Number(rechargeSummary?.duplicateCount || 0) > 0) && (
+              <p className="text-[11px] font-semibold text-rose-600 mt-1">
+                ⚠ {rechargeSummary?.uncreditedSuccessCount || 0} uncredited success • {rechargeSummary?.duplicateCount || 0} duplicate
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -212,17 +254,39 @@ export default function PaymentsPage() {
         ))}
 
         {activeTab === "recharges" && (
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="ml-auto px-3 py-1.5 border rounded-md text-xs bg-background"
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
-            <option value="refunded">Refunded</option>
-          </select>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: "All Payments" },
+                { id: "uncredited_success", label: `Uncredited Success (${rechargeSummary?.uncreditedSuccessCount || 0})` },
+                { id: "duplicates", label: `Duplicates (${rechargeSummary?.duplicateCount || 0})` },
+                { id: "failed", label: "Failed" },
+                { id: "refunded", label: "Refunds" },
+                { id: "reconciliation_required", label: "Needs Review" },
+              ] as const
+            ).map((f) => (
+              <Button
+                key={f.id}
+                size="sm"
+                variant={reconFilter === f.id ? "default" : "outline"}
+                onClick={() => setReconFilter(f.id)}
+                className="h-8 text-xs"
+              >
+                {f.label}
+              </Button>
+            ))}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-1.5 border rounded-md text-xs bg-background"
+            >
+              <option value="all">All Statuses</option>
+              <option value="paid">Paid</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </div>
         )}
       </div>
 
@@ -241,19 +305,24 @@ export default function PaymentsPage() {
                 <TableHead className="text-right">Base (Credit)</TableHead>
                 <TableHead className="text-right">GST (18%)</TableHead>
                 <TableHead className="text-right">Total Paid</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Lifecycle & Credit</TableHead>
                 <TableHead>Date</TableHead>
+                <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recharges.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                     No recharge or payment transactions found.
                   </TableCell>
                 </TableRow>
               ) : (
-                recharges.map((r) => (
+                recharges.map((r) => {
+                  const lifecycle = r.lifecycle_status || String(r.status || "").toUpperCase();
+                  const isRecharge = !r.purpose || r.purpose === "wallet_recharge" || r.purpose === "wallet_topup";
+                  const isMissingCredit = r.status === "paid" && isRecharge && !r.wallet_credited;
+                  return (
                   <TableRow key={r.id}>
                     <TableCell className="font-mono text-xs">
                       <div className="font-semibold">{r.order_id}</div>
@@ -264,24 +333,64 @@ export default function PaymentsPage() {
                       <div className="font-semibold">{r.customer_name || "Seeker"}</div>
                       <div className="text-muted-foreground">{r.customer_phone || r.customer_email || r.user_id?.slice(0, 8)}</div>
                     </TableCell>
-                    <TableCell className="text-xs capitalize">{String(r.purpose || "").replace(/_/g, " ")}</TableCell>
+                    <TableCell className="text-xs capitalize">
+                      <div>{String(r.purpose || "").replace(/_/g, " ")}</div>
+                      {r.duplicate_of_payment_id && (
+                        <Badge variant="destructive" className="mt-1 text-[10px]">Duplicate Suspect</Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right font-mono text-xs">₹{Number(r.base_amount).toFixed(2)}</TableCell>
                     <TableCell className="text-right font-mono text-xs text-amber-700">₹{Number(r.gst_amount).toFixed(2)}</TableCell>
                     <TableCell className="text-right font-bold text-xs">₹{Number(r.amount).toFixed(2)}</TableCell>
-                    <TableCell>
+                    <TableCell className="space-y-1">
                       <Badge
                         variant={
-                          r.status === "paid" ? "default" : r.status === "failed" || r.status === "refunded" ? "destructive" : "secondary"
+                          lifecycle === "SUCCESS" ? "default" : lifecycle === "FAILED" || lifecycle === "REFUNDED" ? "destructive" : "secondary"
                         }
                       >
-                        {r.status}
+                        {lifecycle}
                       </Badge>
+                      {isRecharge && (
+                        <div className={`text-[10px] font-semibold ${r.wallet_credited ? "text-emerald-700" : isMissingCredit ? "text-rose-600" : "text-muted-foreground"}`}>
+                          {r.wallet_credited ? "Wallet Credited" : isMissingCredit ? "MISSING WALLET CREDIT" : "Not Credited"}
+                        </div>
+                      )}
+                      {r.refund_status && (
+                        <div className="text-[10px] text-purple-700">Refund: {r.refund_status}</div>
+                      )}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {new Date(r.created_at).toLocaleString()}
                     </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1.5">
+                        {lifecycle !== "REFUNDED" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busyId === r.order_id}
+                            onClick={() => handleReconcilePayment(r.order_id)}
+                            className="h-7 px-2 text-xs"
+                          >
+                            Reconcile
+                          </Button>
+                        )}
+                        {r.status === "paid" && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            disabled={busyId === r.id}
+                            onClick={() => handleRefundPayment(r.id)}
+                            className="h-7 px-2 text-xs"
+                          >
+                            Refund
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>

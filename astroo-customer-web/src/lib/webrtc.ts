@@ -90,12 +90,21 @@ export class WebRTCClient {
         : false,
     };
 
-    const getMediaPromise = navigator.mediaDevices.getUserMedia(constraints).catch((err) => {
-      if (isVideo) {
+    const getMediaPromise = navigator.mediaDevices.getUserMedia(constraints).catch((err: any) => {
+      if (isVideo && (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError')) {
         return navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         });
+      }
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        throw new Error('Microphone permission denied. Please allow Microphone access in browser site settings.');
+      }
+      if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+        throw new Error('No working microphone was detected on this device.');
+      }
+      if (err?.name === 'NotReadableError') {
+        throw new Error('Microphone is currently in use by another application or tab.');
       }
       throw err;
     });
@@ -155,10 +164,30 @@ export class WebRTCClient {
     this.pc.oniceconnectionstatechange = () => {
       if (!this.isDisposed && !this.isEnded && this.pc) {
         const iceState = this.pc.iceConnectionState;
-        if (iceState === 'failed' && !this.hasRestartedIce && !this.isEnded) {
+        if (iceState === 'connected' || iceState === 'completed') {
+          this.hasRestartedIce = false;
+        } else if (iceState === 'disconnected' && !this.hasRestartedIce && !this.isEnded) {
+          setTimeout(() => {
+            if (!this.isDisposed && !this.isEnded && this.pc &&
+              (this.pc.iceConnectionState === 'disconnected' || this.pc.iceConnectionState === 'failed')) {
+              this.hasRestartedIce = true;
+              try {
+                this.pc.restartIce();
+                if (this.options.isInitiator) {
+                  this.createAndSendOffer(true);
+                }
+              } catch {
+                // ignore
+              }
+            }
+          }, 2500);
+        } else if (iceState === 'failed' && !this.hasRestartedIce && !this.isEnded) {
           this.hasRestartedIce = true;
           try {
             this.pc.restartIce();
+            if (this.options.isInitiator) {
+              this.createAndSendOffer(true);
+            }
           } catch {
             // ignore
           }

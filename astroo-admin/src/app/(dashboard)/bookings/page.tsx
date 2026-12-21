@@ -13,8 +13,21 @@ export default function BookingsPage() {
   const [muhuratBookings, setMuhuratBookings] = useState<any[]>([])
   const [muhuratServices, setMuhuratServices] = useState<any[]>([])
   const [astrologers, setAstrologers] = useState<any[]>([])
+  const [bookingFilter, setBookingFilter] = useState<string>("all")
+  const [historyRows, setHistoryRows] = useState<any[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+
+  const openHistory = async (bookingId: string) => {
+    try {
+      const res = await api.get(`/admin/muhurat/bookings/${bookingId}/history`)
+      if (res?.success) {
+        setHistoryRows(res.data || [])
+      }
+    } catch {
+      toast.error("Failed to fetch booking history")
+    }
+  }
 
   const loadData = async () => {
     setLoading(true)
@@ -93,8 +106,29 @@ export default function BookingsPage() {
 
       {/* Muhurat Orders Table */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <CardTitle>Customer Muhurat Bookings ({muhuratBookings.length})</CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "unassigned", label: "Unassigned Paid" },
+                { id: "rejected", label: "Vendor Rejected" },
+                { id: "assigned", label: "Assigned / Accepted" },
+                { id: "completed", label: "Completed" },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.id}
+                size="sm"
+                variant={bookingFilter === tab.id ? "default" : "outline"}
+                onClick={() => setBookingFilter(tab.id)}
+                className="h-8 text-xs"
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -110,26 +144,42 @@ export default function BookingsPage() {
                   <TableRow>
                     <TableHead>Service (EN / TE)</TableHead>
                     <TableHead>Customer</TableHead>
-                    <TableHead>Date & Place</TableHead>
+                    <TableHead>Date, Time & Place</TableHead>
                     <TableHead className="text-right">Fixed Price</TableHead>
                     <TableHead>Payment</TableHead>
                     <TableHead>Assigned Pandit</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Audit</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {muhuratBookings.map((b) => (
+                  {muhuratBookings
+                    .filter((b) => {
+                      const st = String(b.status || "").toUpperCase()
+                      if (bookingFilter === "unassigned") return b.payment_status === "paid" && !b.astrologer_id
+                      if (bookingFilter === "rejected") return st === "REJECTED"
+                      if (bookingFilter === "assigned") return st === "ASSIGNED" || st === "ACCEPTED" || st === "IN_PROGRESS"
+                      if (bookingFilter === "completed") return st === "COMPLETED"
+                      return true
+                    })
+                    .map((b) => (
                     <TableRow key={b.id}>
                       <TableCell className="text-xs">
                         <div className="font-bold">{b.service_icon || "🕉️"} {b.event_name || b.service_name}</div>
                         {b.telugu_name && <div className="text-amber-700">{b.telugu_name}</div>}
+                        {b.assignment_mode && (
+                          <div className="text-[10px] text-muted-foreground mt-0.5">{b.assignment_mode}</div>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs">
                         <div className="font-semibold">{b.customer_display_name || "Customer"}</div>
                         <div className="text-muted-foreground">{b.customer_contact_phone || b.customer_contact_email}</div>
                       </TableCell>
                       <TableCell className="text-xs">
-                        <div>{String(b.start_date || "").slice(0, 10)}</div>
+                        <div>
+                          {String(b.start_date || "").slice(0, 10)}
+                          {b.requested_time ? ` (${b.requested_time})` : ""}
+                        </div>
                         <div className="text-muted-foreground">{b.place || "—"}</div>
                       </TableCell>
                       <TableCell className="text-right font-bold text-xs">
@@ -147,7 +197,7 @@ export default function BookingsPage() {
                           onChange={(e) =>
                             handleUpdateBooking(b.id, {
                               astrologerId: e.target.value || undefined,
-                              status: e.target.value ? "assigned" : undefined,
+                              status: e.target.value ? "ASSIGNED" : undefined,
                             })
                           }
                           className="px-2 py-1 border rounded text-xs bg-background"
@@ -159,20 +209,33 @@ export default function BookingsPage() {
                             </option>
                           ))}
                         </select>
+                        {b.vendor_rejection_reason && (
+                          <div className="text-[10px] text-rose-600 mt-1">
+                            Rejected: {b.vendor_rejection_reason}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <select
                           disabled={updatingId === b.id}
-                          value={b.status || "pending_payment"}
+                          value={String(b.status || "PAYMENT_PENDING").toUpperCase()}
                           onChange={(e) => handleUpdateBooking(b.id, { status: e.target.value })}
                           className="px-2 py-1 border rounded text-xs bg-background"
                         >
-                          <option value="pending_payment">pending_payment</option>
-                          <option value="confirmed">confirmed</option>
-                          <option value="assigned">assigned</option>
-                          <option value="completed">completed</option>
-                          <option value="cancelled">cancelled</option>
+                          <option value="PAYMENT_PENDING">PAYMENT_PENDING</option>
+                          <option value="CONFIRMED">CONFIRMED</option>
+                          <option value="ASSIGNED">ASSIGNED</option>
+                          <option value="ACCEPTED">ACCEPTED</option>
+                          <option value="REJECTED">REJECTED</option>
+                          <option value="IN_PROGRESS">IN_PROGRESS</option>
+                          <option value="COMPLETED">COMPLETED</option>
+                          <option value="CANCELLED">CANCELLED</option>
                         </select>
+                      </TableCell>
+                      <TableCell>
+                        <Button size="sm" variant="outline" onClick={() => openHistory(b.id)} className="h-7 px-2 text-xs">
+                          History
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -182,6 +245,34 @@ export default function BookingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {historyRows && (
+        <Card className="border-amber-300">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-base">Muhurat Assignment & Status History</CardTitle>
+            <Button size="sm" variant="outline" onClick={() => setHistoryRows(null)}>Close</Button>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {historyRows.length === 0 ? (
+              <p className="text-muted-foreground">No history events recorded.</p>
+            ) : (
+              historyRows.map((h) => (
+                <div key={h.id} className="p-2.5 rounded-lg border flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold">{h.from_status || "START"} → {h.to_status}</span>
+                    {h.astrologer_name && <span className="ml-2 text-emerald-700">Pandit: {h.astrologer_name}</span>}
+                    {h.note && <div className="text-muted-foreground">{h.note}</div>}
+                  </div>
+                  <div className="text-right text-muted-foreground">
+                    <div>{h.changed_by_name} ({h.changed_by_role || "system"})</div>
+                    <div>{new Date(h.created_at).toLocaleString()}</div>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

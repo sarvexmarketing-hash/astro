@@ -14,6 +14,7 @@ export default function GlobalCallListener() {
   const {
     incomingRequest,
     incomingCall,
+    joinConsultation,
     acceptCall,
     rejectCall,
     clearIncomingRequest,
@@ -157,6 +158,7 @@ export default function GlobalCallListener() {
                   const targetType = incomingCall.type;
                   // Navigate immediately while accepting in the background for instant call setup
                   consultationsService.accept(targetConsId).catch(() => {});
+                  joinConsultation(targetConsId);
                   acceptCall({ consultationId: targetConsId, sessionId: targetSessionId });
                   router.push(`/call/${targetConsId}?type=${targetType}`);
                 }}

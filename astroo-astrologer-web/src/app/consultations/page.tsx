@@ -41,6 +41,8 @@ function AstrologerConsultationsContent() {
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [missedItems, setMissedItems] = useState<HistoryItem[]>([]);
   const [muhuratOrders, setMuhuratOrders] = useState<any[]>([]);
+  const [muhuratActionId, setMuhuratActionId] = useState<string | null>(null);
+  const [muhuratError, setMuhuratError] = useState<string | null>(null);
   const [earnings, setEarnings] = useState<EarningsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -53,8 +55,31 @@ function AstrologerConsultationsContent() {
   useEffect(() => {
     if (isAuthenticated && isAstrologer) {
       loadHistory();
+      const onAssigned = () => loadHistory();
+      window.addEventListener('astro_muhurat_assigned', onAssigned);
+      return () => window.removeEventListener('astro_muhurat_assigned', onAssigned);
     }
   }, [isAuthenticated, isAstrologer]);
+
+  const handleMuhuratAction = async (
+    orderId: string,
+    action: 'ACCEPT' | 'REJECT' | 'START' | 'COMPLETE'
+  ) => {
+    let reason: string | undefined;
+    if (action === 'REJECT') {
+      reason = window.prompt('Please provide a reason for declining (Admin will reassign):') || 'Unavailable for requested time';
+    }
+    try {
+      setMuhuratActionId(orderId);
+      setMuhuratError(null);
+      await consultationsService.respondMuhuratOrder(orderId, action, reason);
+      await loadHistory();
+    } catch (err: any) {
+      setMuhuratError(err.message || 'Failed to update Muhurat booking status');
+    } finally {
+      setMuhuratActionId(null);
+    }
+  };
 
   const loadHistory = async () => {
     try {
@@ -202,15 +227,23 @@ function AstrologerConsultationsContent() {
 
         {activeTab === 'muhurat' ? (
           <div className="space-y-3 pt-2">
+            {muhuratError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
+                {muhuratError}
+              </div>
+            )}
             {muhuratOrders.length === 0 ? (
               <div className="py-12 text-center bg-white rounded-3xl border border-orange-100 text-xs text-[#71717A]">
-                No paid Muhurat bookings available right now.
+                No assigned Muhurat bookings yet.
               </div>
             ) : (
-              muhuratOrders.map((m) => (
+              muhuratOrders.map((m) => {
+                const st = String(m.status || '').toUpperCase();
+                const isBusyAction = muhuratActionId === m.id;
+                return (
                 <div
                   key={m.id}
-                  className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2"
+                  className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -219,24 +252,80 @@ function AstrologerConsultationsContent() {
                       </h3>
                       {m.telugu_name && <p className="text-xs font-semibold text-[#B45309]">{m.telugu_name}</p>}
                       <p className="text-xs text-[#71717A] mt-1">
-                        Customer: <strong>{m.customer_display_name || 'Seeker'}</strong> • {m.place || 'India'}
+                        Customer: <strong>{m.customer_display_name || 'Seeker'}</strong>
+                        {m.customer_contact_phone ? ` (${m.customer_contact_phone})` : ''} • {m.place || 'India'}
                       </p>
                       <p className="text-[11px] text-[#71717A]">
                         Date: {String(m.start_date || '').slice(0, 10)}
+                        {m.requested_time ? ` • Time: ${m.requested_time}` : ''}
                         {m.notes ? ` • Notes: ${m.notes}` : ''}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <span className="text-sm font-black text-[#15803D]">
                         ₹{Number(m.amount).toLocaleString('en-IN')}
                       </span>
                       <span className="block text-[10px] uppercase font-bold text-[#B45309] mt-0.5">
-                        {m.status}
+                        {st.replace(/_/g, ' ')}
                       </span>
                     </div>
                   </div>
+
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-orange-100">
+                    {(st === 'ASSIGNED' || st === 'CONFIRMED') && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusyAction}
+                          onClick={() => handleMuhuratAction(m.id, 'ACCEPT')}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          Accept Booking
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusyAction}
+                          onClick={() => handleMuhuratAction(m.id, 'REJECT')}
+                          className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {st === 'ACCEPTED' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusyAction}
+                          onClick={() => handleMuhuratAction(m.id, 'START')}
+                          className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          Start Work
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusyAction}
+                          onClick={() => handleMuhuratAction(m.id, 'COMPLETE')}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          Mark Completed
+                        </button>
+                      </>
+                    )}
+                    {st === 'IN_PROGRESS' && (
+                      <button
+                        type="button"
+                        disabled={isBusyAction}
+                        onClick={() => handleMuhuratAction(m.id, 'COMPLETE')}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        Mark Completed
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : displayedList.length === 0 ? (

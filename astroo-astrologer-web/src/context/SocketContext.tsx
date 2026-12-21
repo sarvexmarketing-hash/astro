@@ -309,7 +309,30 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     socketInstance.on('notification', handleGenericNotification);
 
+    const handleMuhuratAssigned = (payload: any) => {
+      playWaitingChime();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('astro_muhurat_assigned', { detail: payload }));
+      }
+    };
+    const handleCallbackRequest = (payload: any) => {
+      playWaitingChime();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('astro_callback_requested', { detail: payload }));
+      }
+    };
+
+    socketInstance.on('muhurat_booking_assigned', handleMuhuratAssigned);
+    socketInstance.on('callback_request_created', handleCallbackRequest);
+
+    const socketHeartbeatInterval = setInterval(() => {
+      if (socketInstance.connected) {
+        socketInstance.emit('astrologer_heartbeat', { timestamp: Date.now() });
+      }
+    }, 20000);
+
     return () => {
+      clearInterval(socketHeartbeatInterval);
       socketInstance.disconnect();
     };
   }, [user?.id]);

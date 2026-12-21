@@ -55,6 +55,9 @@ export default function MuhuratPage() {
   const [customerEmail, setCustomerEmail] = useState("");
   const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0]);
   const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
+  const [requestedTime, setRequestedTime] = useState("");
+  const [availableAstrologers, setAvailableAstrologers] = useState<any[]>([]);
+  const [selectedAstrologerId, setSelectedAstrologerId] = useState<string>("");
   const [place, setPlace] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [birthTime, setBirthTime] = useState("");
@@ -70,6 +73,14 @@ export default function MuhuratPage() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setServices(list);
+        }
+      })
+      .catch(() => {});
+    astrologyService
+      .getMuhuratAstrologers()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setAvailableAstrologers(list);
         }
       })
       .catch(() => {});
@@ -127,6 +138,8 @@ export default function MuhuratPage() {
         eventName: bookingService.name,
         startDate,
         endDate: endDate || startDate,
+        requestedTime: requestedTime || undefined,
+        astrologerId: selectedAstrologerId || undefined,
         place: place.trim(),
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -166,6 +179,7 @@ export default function MuhuratPage() {
         },
         themeColor: "#F7C93E",
         onSuccess: (payRes) => {
+          const pickedAstro = availableAstrologers.find((a) => a.id === selectedAstrologerId);
           setIsSubmitting(false);
           setBookingService(null);
           setConfirmedOrder({
@@ -175,6 +189,8 @@ export default function MuhuratPage() {
             fixedPrice: Number(orderRecord.amount || bookingService.fixed_price),
             startDate,
             endDate: endDate || startDate,
+            requestedTime: requestedTime || null,
+            astrologerName: pickedAstro?.display_name || null,
             place: place.trim(),
             paymentId: payRes.payment_id,
             orderId: payRes.order_id,
@@ -245,8 +261,14 @@ export default function MuhuratPage() {
                     <strong>₹{confirmedOrder.fixedPrice.toLocaleString("en-IN")}</strong> paid successfully.
                   </p>
                   <p className="text-xs">
-                    Preferred Date: {confirmedOrder.startDate} • Place: {confirmedOrder.place}
+                    Preferred Date: {confirmedOrder.startDate}
+                    {confirmedOrder.requestedTime ? ` (${confirmedOrder.requestedTime})` : ""} • Place: {confirmedOrder.place}
                   </p>
+                  {confirmedOrder.astrologerName && (
+                    <p className="text-xs font-semibold">
+                      Selected Pandit: {confirmedOrder.astrologerName}
+                    </p>
+                  )}
                   <p className="text-[11px] font-mono">
                     Booking ID: {confirmedOrder.id} • Payment: {confirmedOrder.paymentId}
                   </p>
@@ -440,6 +462,108 @@ export default function MuhuratPage() {
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full px-3 py-2 border border-[#FDE68A] rounded-xl text-xs focus:outline-none focus:border-[#D97706]"
                   />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#18181B] mb-1">
+                  Preferred Consultation / Ceremony Time (Optional)
+                </label>
+                <input
+                  type="time"
+                  value={requestedTime}
+                  onChange={(e) => setRequestedTime(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#FDE68A] rounded-xl text-xs focus:outline-none focus:border-[#D97706]"
+                />
+              </div>
+
+              {/* Customer Astrologer Selection */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-[#18181B]">
+                    Choose Preferred Astrologer / Pandit (Optional)
+                  </label>
+                  {selectedAstrologerId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAstrologerId("")}
+                      className="text-[11px] font-semibold text-[#D97706] hover:underline"
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAstrologerId("")}
+                    className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all flex items-center justify-between ${
+                      selectedAstrologerId === ""
+                        ? "bg-[#FFFBEB] border-[#D97706] ring-1 ring-[#D97706]"
+                        : "bg-white border-[#FDE68A] hover:bg-[#FFFBEB]/50"
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-[#18181B]">Any Available Verified Pandit</p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Admin will assign the best specialist for your Muhurat date
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF08A] text-[#78350F]">
+                      {selectedAstrologerId === "" ? "Selected" : "Auto"}
+                    </span>
+                  </button>
+
+                  {availableAstrologers.map((astro) => {
+                    const isPicked = selectedAstrologerId === astro.id;
+                    const avail = astro.availability_state || (astro.is_online ? "ONLINE" : "OFFLINE");
+                    return (
+                      <button
+                        type="button"
+                        key={astro.id}
+                        onClick={() => setSelectedAstrologerId(astro.id)}
+                        className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all flex items-center gap-3 ${
+                          isPicked
+                            ? "bg-[#FFFBEB] border-[#D97706] ring-1 ring-[#D97706]"
+                            : "bg-white border-[#FDE68A] hover:bg-[#FFFBEB]/50"
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-full bg-[#FEF08A] overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#78350F]">
+                          {astro.avatar_url ? (
+                            <img src={astro.avatar_url} alt={astro.display_name} className="w-full h-full object-cover" />
+                          ) : (
+                            String(astro.display_name || "A").slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-[#18181B] truncate">{astro.display_name}</span>
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                                avail === "ONLINE"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : avail === "BUSY"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {avail}
+                            </span>
+                            <span className="text-[10px] font-semibold text-[#B45309]">
+                              ★ {Number(astro.rating || 5).toFixed(1)}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#71717A] truncate">
+                            {astro.experience_years || 0} yrs exp •{" "}
+                            {(astro.specializations || []).slice(0, 2).join(", ") || "Vedic Muhurat"}
+                          </p>
+                          <p className="text-[10px] text-[#71717A] truncate">
+                            Languages: {(astro.languages || []).join(", ") || "Telugu, English"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

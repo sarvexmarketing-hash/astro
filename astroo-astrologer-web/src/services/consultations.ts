@@ -92,4 +92,23 @@ export const consultationsService = {
     const res = await api.get('/muhurat/astrologer-orders');
     return res.data || [];
   },
+
+  async respondMuhuratOrder(
+    id: string,
+    action: 'ACCEPT' | 'REJECT' | 'START' | 'COMPLETE',
+    reason?: string
+  ) {
+    const res = await api.post(`/muhurat/astrologer-orders/${id}/respond`, { action, reason });
+    return res.data || res;
+  },
+
+  async listCallbacks() {
+    const res = await api.get('/consultations/callbacks/me');
+    return res.data || [];
+  },
+
+  async updateCallbackStatus(id: string, status: 'pending' | 'scheduled' | 'completed' | 'cancelled') {
+    const res = await api.put(`/consultations/callbacks/${id}`, { status });
+    return res.data || res;
+  },
 };

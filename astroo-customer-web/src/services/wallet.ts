@@ -32,6 +32,16 @@ export const walletService = {
     return res.data;
   },
 
+  async getPaymentHistory(limit = 20, offset = 0) {
+    const res = await api.get(`/payments/history?limit=${limit}&offset=${offset}`);
+    return res.data || [];
+  },
+
+  async reconcilePayment(orderOrPaymentId: string) {
+    const res = await api.post(`/payments/reconcile/${encodeURIComponent(orderOrPaymentId)}`, {});
+    return res.data || res;
+  },
+
   async createRechargeOrder(amount: number, packageId?: string) {
     const res = await api.post('/payments/create-order', {
       amount,

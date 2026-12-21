@@ -19,6 +19,7 @@ import {
   Receipt,
   Sparkles,
   X,
+  RefreshCw,
 } from "lucide-react";
 
 const DEFAULT_RECHARGE_PACKAGES: RechargePackageOption[] = [100, 200, 300, 500, 1000].map(
@@ -47,11 +48,13 @@ function WalletPageContent() {
 
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [paymentAttempts, setPaymentAttempts] = useState<any[]>([]);
   const [packages, setPackages] = useState<RechargePackageOption[]>(DEFAULT_RECHARGE_PACKAGES);
   const [isLoading, setIsLoading] = useState(true);
 
   const [selectedPackageId, setSelectedPackageId] = useState<string>("pack_500");
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
+  const [recheckingOrderId, setRecheckingOrderId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [latestReceipt, setLatestReceipt] = useState<any | null>(null);
@@ -67,13 +70,15 @@ function WalletPageContent() {
   const loadWalletData = async () => {
     try {
       setIsLoading(true);
-      const [walletData, txList, serverPacks] = await Promise.all([
+      const [walletData, txList, serverPacks, payHist] = await Promise.all([
         walletService.getWallet(),
         walletService.getTransactions(50, 0),
         walletService.getPackages().catch(() => []),
+        walletService.getPaymentHistory(20, 0).catch(() => []),
       ]);
       setWallet(walletData);
       setTransactions(txList);
+      setPaymentAttempts(Array.isArray(payHist) ? payHist : []);
       if (Array.isArray(serverPacks) && serverPacks.length > 0) {
         setPackages(serverPacks);
       }
@@ -163,6 +168,36 @@ function WalletPageContent() {
       setReceiptModal(receipt);
     } catch (err: any) {
       setErrorMessage(err.message || "Receipt not available for this entry.");
+    }
+  };
+
+  const handleRecheckPayment = async (orderId: string) => {
+    if (!orderId) return;
+    setRecheckingOrderId(orderId);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const res = await walletService.reconcilePayment(orderId);
+      if (res?.settled) {
+        const credited = Number(res.walletCreditedAmount ?? res.wallet_credited_amount ?? 0);
+        setSuccessMessage(
+          credited > 0
+            ? `Payment verified! ₹${credited.toFixed(2)} has been credited to your wallet (Balance: ₹${Number(res.walletBalance ?? res.wallet_balance ?? 0).toFixed(2)}).`
+            : "Payment is confirmed and settled."
+        );
+      } else if (res?.refunded) {
+        setSuccessMessage("This payment could not be completed and an automatic refund was issued.");
+      } else {
+        setErrorMessage(
+          res?.message ||
+            "Payment is still awaiting bank confirmation. Please wait a moment and recheck before retrying."
+        );
+      }
+      await loadWalletData();
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed to recheck payment status.");
+    } finally {
+      setRecheckingOrderId(null);
     }
   };
 
@@ -370,6 +405,92 @@ function WalletPageContent() {
         </div>
 
         <div className="border-b border-[#FDE68A]/60 pt-2" />
+
+        {/* Payment Attempts & Recovery */}
+        {paymentAttempts.length > 0 && (
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#18181B]">Payment Verification & Status</h2>
+              <span className="text-[11px] text-[#78350F]">Money debited? Tap Recheck</span>
+            </div>
+            <div className="space-y-2">
+              {paymentAttempts.slice(0, 6).map((p: any) => {
+                const lifecycle = p.lifecycleStatus || p.status?.toUpperCase() || "PENDING";
+                const needsRecheck =
+                  lifecycle !== "SUCCESS" ||
+                  (!p.walletCredited && (p.purpose === "wallet_recharge" || p.purpose === "wallet_topup"));
+                const badgeClass =
+                  lifecycle === "SUCCESS" && p.walletCredited
+                    ? "bg-green-50 text-green-700 border-green-200"
+                    : lifecycle === "REFUNDED" || lifecycle === "REFUND_PENDING"
+                    ? "bg-purple-50 text-purple-700 border-purple-200"
+                    : lifecycle === "FAILED"
+                    ? "bg-red-50 text-red-700 border-red-200"
+                    : "bg-amber-50 text-amber-800 border-amber-200";
+
+                return (
+                  <div
+                    key={p.id || p.orderId}
+                    className="p-3 bg-[#FFFDF5] rounded-2xl border border-[#FDE68A] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-[#18181B]">
+                          ₹{Number(p.amount || 0).toFixed(2)}
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}`}>
+                          {lifecycle}
+                        </span>
+                        {p.walletCredited ? (
+                          <span className="text-[10px] font-semibold text-green-700">
+                            Wallet Credited
+                          </span>
+                        ) : lifecycle === "SUCCESS" ? (
+                          <span className="text-[10px] font-semibold text-amber-700">
+                            Credit Pending
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] text-[#71717A] font-mono truncate">
+                        Order: {p.orderId} {p.paymentId ? `• ${p.paymentId}` : ""}
+                      </p>
+                      <p className="text-[10px] text-[#71717A]">
+                        {new Date(p.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {needsRecheck && lifecycle !== "REFUNDED" && (
+                        <button
+                          type="button"
+                          onClick={() => handleRecheckPayment(p.orderId)}
+                          disabled={recheckingOrderId === p.orderId}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B] text-xs font-bold disabled:opacity-60"
+                        >
+                          {recheckingOrderId === p.orderId ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          )}
+                          Recheck Payment
+                        </button>
+                      )}
+                      {p.status === "paid" && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReceipt(p.id)}
+                          className="p-1.5 rounded-lg bg-white border border-[#FDE68A] text-[#78350F] hover:bg-[#FFFBEB]"
+                          title="View Tax Receipt"
+                        >
+                          <Receipt className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Recent Transactions */}
         <div className="space-y-3 pt-2">

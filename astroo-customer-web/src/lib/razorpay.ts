@@ -240,13 +240,25 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
             message: 'Payment verified and wallet credited',
             order_id: response.razorpay_order_id,
             payment_id: reconcileData.payment_id || response.razorpay_payment_id,
+            wallet_credited: reconcileData.wallet_credited_amount,
+            gst_amount: reconcileData.gst_amount,
+            total_amount: reconcileData.total_amount,
+            wallet_balance: reconcileData.wallet_balance,
+            invoice_number: reconcileData.invoice_number,
           });
+          return;
+        }
+
+        if (reconcileData?.refunded) {
+          finishError(
+            'Payment could not be completed and any debited amount has been automatically refunded.'
+          );
           return;
         }
 
         finishError(
           verifyData.error ||
-            'Payment verification failed. Any debited amount will be automatically refunded.'
+            'Payment is awaiting confirmation from your bank. Use "Recheck Payment" in Payment History below instead of paying again.'
         );
       } catch (err: any) {
         // Network failure during verify: reconcile before showing failure
@@ -264,13 +276,20 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
               message: 'Payment verified and wallet credited',
               order_id: response.razorpay_order_id,
               payment_id: reconcileData.payment_id || response.razorpay_payment_id,
+              wallet_credited: reconcileData.wallet_credited_amount,
+              gst_amount: reconcileData.gst_amount,
+              total_amount: reconcileData.total_amount,
+              wallet_balance: reconcileData.wallet_balance,
+              invoice_number: reconcileData.invoice_number,
             });
             return;
           }
         } catch {
           // ignore secondary check failure
         }
-        finishError(err.message || 'Error communicating with server during payment verification.');
+        finishError(
+          `${err.message || 'Network interruption during payment check.'} If amount was debited, tap "Recheck Payment" below before retrying.`
+        );
       }
     },
     modal: {
@@ -295,6 +314,11 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
               message: 'Payment confirmed and wallet credited',
               order_id: createOrderData.order_id,
               payment_id: reconcileData.payment_id || '',
+              wallet_credited: reconcileData.wallet_credited_amount,
+              gst_amount: reconcileData.gst_amount,
+              total_amount: reconcileData.total_amount,
+              wallet_balance: reconcileData.wallet_balance,
+              invoice_number: reconcileData.invoice_number,
             });
             return;
           }

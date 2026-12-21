@@ -153,25 +153,31 @@ function CallScreenContent({ targetId }: { targetId: string }) {
               astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
             }
           } else {
-            // Run astrologer lookup and consultation creation in parallel to minimize startup delay
-            const [fetchedAstro, requestedCons] = await Promise.all([
-              astrologersService.getById(targetId).catch(() => null),
-              consultationsService
+            // Run astrologer lookup first; if targetId is an astrologer, surface request errors (offline/balance/etc.) directly
+            const fetchedAstro = await astrologersService.getById(targetId).catch(() => null);
+            if (isCleanedUp || isCallEndedRef.current) return;
+            astro = fetchedAstro;
+
+            if (fetchedAstro?.id) {
+              cons = await consultationsService.request({
+                astrologer_id: targetId,
+                type: isVideo ? "video" : "call",
+              });
+            } else {
+              const requestedCons = await consultationsService
                 .request({
                   astrologer_id: targetId,
                   type: isVideo ? "video" : "call",
                 })
-                .catch(() => null),
-            ]);
-            if (isCleanedUp || isCallEndedRef.current) return;
-
-            astro = fetchedAstro;
-            if (requestedCons?.id) {
-              cons = requestedCons;
-            } else {
-              cons = await consultationsService.getById(targetId);
-              if (cons?.astrologer_id && !astro) {
-                astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
+                .catch(() => null);
+              if (isCleanedUp || isCallEndedRef.current) return;
+              if (requestedCons?.id) {
+                cons = requestedCons;
+              } else {
+                cons = await consultationsService.getById(targetId);
+                if (cons?.astrologer_id && !astro) {
+                  astro = await astrologersService.getById(cons.astrologer_id).catch(() => null);
+                }
               }
             }
           }
@@ -419,6 +425,14 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       terminateCallLocally();
     };
 
+    const handleCallMissed = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      terminateCallLocally();
+      setCallError(
+        "Astrologer did not answer in time. Zero balance was deducted. You can request a callback or choose another online astrologer."
+      );
+    };
+
     const handleSocketReconnect = () => {
       if (isCallEndedRef.current) return;
       if (activeConsultationIdRef.current) {
@@ -433,6 +447,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     socket.on("consultation_accepted", handlePeerAccepted);
     socket.on("consultation_started", handlePeerAccepted);
     socket.on("call_queued", handleCallQueued);
+    socket.on("call_missed", handleCallMissed);
     socket.on("call_end", handleCallEnded);
     socket.on("call_ended", handleCallEnded);
     socket.on("call_reject", handleCallEnded);
@@ -460,6 +475,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       socket.off("consultation_accepted", handlePeerAccepted);
       socket.off("consultation_started", handlePeerAccepted);
       socket.off("call_queued", handleCallQueued);
+      socket.off("call_missed", handleCallMissed);
       socket.off("call_end", handleCallEnded);
       socket.off("call_ended", handleCallEnded);
       socket.off("call_reject", handleCallEnded);
@@ -479,17 +495,36 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     return () => window.removeEventListener("pointerdown", handleGesture);
   });
 
-  // Play outgoing telephone ringback while waiting for astrologer to answer
+  // Play outgoing telephone ringback and enforce 45s no-answer timeout
   useEffect(() => {
-    if (!isIncoming && callState === "Ringing") {
-      startOutgoingRing();
-    } else {
+    if (isIncoming || callState !== "Ringing") {
       stopCallRing();
+      return;
     }
+    startOutgoingRing();
+    const timeoutId = setTimeout(() => {
+      if (isCallEndedRef.current || isQueuedRef.current) return;
+      const consId = activeConsultationIdRef.current;
+      stopCallRing();
+      if (consId && socket) {
+        socket.emit("call_timeout", {
+          consultationId: consId,
+          sessionId: sessionParam || `cses_${consId}`,
+          reason: "no_answer_timeout",
+        });
+      }
+      isCallEndedRef.current = true;
+      setCallError(
+        "Astrologer did not answer after 45 seconds. Zero balance was deducted. Request a callback or pick another online astrologer."
+      );
+      setCallState("Ended");
+    }, 45000);
+
     return () => {
+      clearTimeout(timeoutId);
       stopCallRing();
     };
-  }, [isIncoming, callState]);
+  }, [isIncoming, callState, socket, sessionParam]);
 
   // Cancel active ringing/connecting call if user presses browser Back or closes tab before answer
   useEffect(() => {
@@ -668,12 +703,34 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
       {/* Middle: Error or Astrologer Info */}
       <div className="relative z-10 flex flex-col items-center text-center space-y-4 my-auto">
-        {callError ? (
+        {callError ? (() => {
+          const lowerErr = callError.toLowerCase();
+          const isPermissionIssue =
+            lowerErr.includes("permission") ||
+            lowerErr.includes("denied") ||
+            lowerErr.includes("notallowed") ||
+            lowerErr.includes("microphone") ||
+            lowerErr.includes("https");
+          const isAvailabilityIssue =
+            lowerErr.includes("offline") ||
+            lowerErr.includes("unreachable") ||
+            lowerErr.includes("did not answer") ||
+            lowerErr.includes("unavailable") ||
+            lowerErr.includes("another");
+          const callbackTargetAstroId = astrologer?.id || (isAvailabilityIssue && !isCaller ? targetId : "");
+
+          return (
           <div className="max-w-sm bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-3">
             <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-            <h3 className="text-base font-bold text-white">Microphone Permission Needed</h3>
+            <h3 className="text-base font-bold text-white">
+              {isPermissionIssue
+                ? "Microphone Permission Needed"
+                : isAvailabilityIssue
+                ? "Astrologer Currently Unavailable"
+                : "Unable to Connect Call"}
+            </h3>
             <p className="text-xs text-slate-300 leading-relaxed">{callError}</p>
-            {callError.toLowerCase().includes("permission") || callError.toLowerCase().includes("denied") || callError.toLowerCase().includes("notallowed") ? (
+            {isPermissionIssue ? (
               <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-left space-y-1">
                 <p className="font-bold text-amber-300">How to allow Microphone on Chrome:</p>
                 <p>1. Tap the <strong>Settings / Lock icon</strong> next to <strong>astrowave.it.com</strong> at the top.</p>
@@ -681,36 +738,58 @@ function CallScreenContent({ targetId }: { targetId: string }) {
                 <p>3. Tap <strong>Allow Mic &amp; Retry</strong> below.</p>
               </div>
             ) : null}
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <div className="flex flex-col gap-2 pt-1">
+              {isPermissionIssue && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+                      stream.getTracks().forEach((t) => t.stop());
+                      isCallEndedRef.current = false;
+                      setCallError(null);
+                      setCallState("Ringing");
+                      setRetryTick((n) => n + 1);
+                    } catch (permErr: any) {
+                      setCallError(permErr?.message || "Permission still blocked. Please allow Microphone in browser site settings.");
+                    }
+                  }}
+                  className="w-full px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Allow Mic &amp; Retry</span>
+                </button>
+              )}
+              {isAvailabilityIssue && callbackTargetAstroId && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await consultationsService.requestCallback({
+                        astrologerId: callbackTargetAstroId,
+                        consultationType: isVideo ? "video" : "call",
+                      });
+                      setCallError("Callback requested! This astrologer has been notified to call you back when online.");
+                    } catch (cbErr: any) {
+                      setCallError(cbErr?.message || "Could not send callback request right now.");
+                    }
+                  }}
+                  className="w-full px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Request Callback When Online</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={async () => {
-                  try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
-                    stream.getTracks().forEach((t) => t.stop());
-                    isCallEndedRef.current = false;
-                    setCallError(null);
-                    setCallState("Ringing");
-                    setRetryTick((n) => n + 1);
-                  } catch (permErr: any) {
-                    setCallError(permErr?.message || "Permission still blocked. Please allow Microphone in browser site settings.");
-                  }
-                }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => router.push("/astrologers")}
+                className="w-full px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Allow Mic &amp; Retry</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleEndCall}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs cursor-pointer"
-              >
-                Back to Astrologers
+                Choose Another Astrologer
               </button>
             </div>
           </div>
-        ) : (
+          );
+        })() : (
           <>
             {!isVideo && (
               <div className="relative">
