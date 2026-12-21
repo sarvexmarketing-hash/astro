@@ -8,13 +8,9 @@ import { astrologerService } from '../../services/astrologer';
 import { EarningsData } from '../../lib/types';
 import {
   TrendingUp,
-  Wallet,
-  Clock,
-  ArrowRight,
   ShieldCheck,
   CreditCard,
   Loader2,
-  Calendar,
 } from 'lucide-react';
 
 export default function AstrologerEarningsPage() {
@@ -31,26 +27,32 @@ export default function AstrologerEarningsPage() {
 
   useEffect(() => {
     if (isAuthenticated && isAstrologer) {
-      astrologerService.getEarnings().then((data) => {
-        setEarningsData(data);
-      }).catch((err) => {
-        console.error('Error fetching earnings:', err);
-      }).finally(() => {
-        setIsLoading(false);
-      });
+      astrologerService
+        .getEarnings()
+        .then((data) => {
+          setEarningsData(data);
+        })
+        .catch((err) => {
+          console.error('Error fetching earnings:', err);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
     }
   }, [isAuthenticated, isAstrologer]);
 
+  const s = earningsData?.summary || earningsData?.earnings;
+
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-12">
+    <div className="max-w-5xl mx-auto space-y-6 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-[#D97706] tracking-tight flex items-center gap-2">
             <TrendingUp className="h-7 w-7 text-[#D97706]" />
-            <span>Earnings & Commissions Ledger</span>
+            <span>Earnings & Wallet Ledger</span>
           </h1>
           <p className="text-xs sm:text-sm text-[#71717A] mt-1">
-            Your 25% net earnings per consultation minute and payout balance
+            Authoritative backend ledger for your 25% consultation earnings and withdrawals
           </p>
         </div>
 
@@ -59,66 +61,130 @@ export default function AstrologerEarningsPage() {
           className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-bold text-xs shadow-md shadow-amber-400/25 flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
         >
           <CreditCard className="h-4 w-4" />
-          <span>Request Payout</span>
+          <span>Withdrawals & Bank</span>
         </Link>
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-3xl p-5 border border-[#FDE68A] shadow-xs space-y-1">
-          <span className="text-xs text-[#71717A] font-semibold">Total Earned</span>
-          <div className="text-3xl font-black text-[#18181B]">
-            ₹{earningsData?.earnings?.total_earned !== undefined ? Number(earningsData.earnings.total_earned).toFixed(2) : '0.00'}
+      {/* Authoritative Balance Breakdown Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Total Earnings</span>
+          <div className="text-2xl sm:text-3xl font-black text-[#18181B]">
+            ₹{Number(s?.total_earned ?? 0).toFixed(2)}
           </div>
-          <p className="text-[10px] text-[#A16207] font-medium">Cumulative revenue</p>
+          <p className="text-[10px] text-[#A16207]">Lifetime verified 25% share</p>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-[#FDE68A] shadow-xs space-y-1">
-          <span className="text-xs text-[#71717A] font-semibold">Available for Payout</span>
-          <div className="text-3xl font-black text-[#15803D]">
-            ₹{earningsData?.earnings?.available_balance !== undefined ? Number(earningsData.earnings.available_balance).toFixed(2) : '0.00'}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Available Wallet Balance</span>
+          <div className="text-2xl sm:text-3xl font-black text-[#15803D]">
+            ₹{Number(s?.available_balance ?? 0).toFixed(2)}
           </div>
-          <p className="text-[10px] text-[#15803D] font-medium">Ready to transfer</p>
+          <p className="text-[10px] text-[#15803D]">Matches withdrawal balance</p>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-[#FDE68A] shadow-xs space-y-1">
-          <span className="text-xs text-[#71717A] font-semibold">Pending Payouts</span>
-          <div className="text-3xl font-black text-[#D97706]">
-            ₹{earningsData?.earnings?.pending_payout_amount !== undefined ? Number(earningsData.earnings.pending_payout_amount).toFixed(2) : '0.00'}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Withdrawable Balance</span>
+          <div className="text-2xl sm:text-3xl font-black text-[#18181B]">
+            ₹{Number(s?.withdrawable_balance ?? 0).toFixed(2)}
           </div>
-          <p className="text-[10px] text-[#A16207]">Under bank clearance</p>
+          <p className="text-[10px] text-[#71717A]">
+            {s?.has_verified_bank ? 'Verified bank connected' : 'Verify bank account to withdraw'}
+          </p>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-[#FDE68A] shadow-xs space-y-1">
-          <span className="text-xs text-[#71717A] font-semibold">Total Withdrawn</span>
-          <div className="text-3xl font-black text-[#71717A]">
-            ₹{earningsData?.earnings?.withdrawn_amount !== undefined ? Number(earningsData.earnings.withdrawn_amount).toFixed(2) : '0.00'}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Pending Balance</span>
+          <div className="text-2xl sm:text-3xl font-black text-[#D97706]">
+            ₹{Number(s?.pending_balance ?? 0).toFixed(2)}
           </div>
-          <p className="text-[10px] text-[#71717A]">Credited to bank</p>
+          <p className="text-[10px] text-[#A16207]">In-progress active sessions</p>
+        </div>
+
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Processing Withdrawals</span>
+          <div className="text-2xl font-black text-[#D97706]">
+            ₹{Number(s?.processing_withdrawals ?? s?.pending_payout_amount ?? 0).toFixed(2)}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Completed Withdrawals</span>
+          <div className="text-2xl font-black text-[#15803D]">
+            ₹{Number(s?.completed_withdrawals ?? s?.withdrawn_amount ?? 0).toFixed(2)}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Failed Withdrawals</span>
+          <div className="text-2xl font-black text-rose-600">
+            ₹{Number(s?.failed_withdrawals ?? 0).toFixed(2)}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">
+          <span className="text-[11px] text-[#71717A] font-bold uppercase">Today's Earnings</span>
+          <div className="text-2xl font-black text-[#18181B]">
+            ₹{Number(s?.today_earnings ?? 0).toFixed(2)}
+          </div>
         </div>
       </div>
 
-      {/* Commission Structure Explainer */}
       <div className="p-4 rounded-2xl bg-[#FEF9C3] border border-[#FDE68A] flex items-center gap-3 text-xs text-[#78350F]">
         <ShieldCheck className="h-5 w-5 text-[#D97706] shrink-0" />
         <span>
-          Astrowave Practitioner Earnings: You receive 25% of every billed consultation minute directly in your earnings ledger.
+          Single Backend Ledger Source of Truth: Every consultation settlement, withdrawal reservation, completion, and reversal receives a unique transaction ID.
         </span>
       </div>
 
-      {/* Commission Ledger Table */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#FDE68A] shadow-xs space-y-6">
-        <h2 className="text-base font-black text-[#D97706] border-b border-[#FDE68A] pb-3">Consultation Earnings Ledger</h2>
+      {/* Wallet Transaction Ledger */}
+      <div className="bg-white rounded-3xl p-6 border border-[#FDE68A] shadow-xs space-y-4">
+        <h2 className="text-base font-black text-[#D97706] border-b border-[#FDE68A] pb-3">
+          Wallet Transaction Ledger
+        </h2>
 
         {isLoading ? (
-          <div className="py-16 flex justify-center">
+          <div className="py-12 flex justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#D97706]" />
+          </div>
+        ) : earningsData?.ledger && earningsData.ledger.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#FDE68A] text-[#71717A] font-semibold">
+                  <th className="pb-3">Transaction ID</th>
+                  <th className="pb-3">Type / Description</th>
+                  <th className="pb-3">Date</th>
+                  <th className="pb-3 text-right">Amount</th>
+                  <th className="pb-3 text-right">Balance After</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#FDE68A]/60 text-[#18181B]">
+                {earningsData.ledger.map((tx) => {
+                  const isCredit = tx.type === 'earning_credit' || tx.type === 'withdrawal_reversal' || tx.type === 'admin_adjustment';
+                  return (
+                    <tr key={tx.id} className="hover:bg-[#FFFDF7]">
+                      <td className="py-3 font-mono text-[11px] font-bold">{tx.transaction_uid}</td>
+                      <td className="py-3">
+                        <span className="font-semibold capitalize">{tx.type.replace(/_/g, ' ')}</span>
+                        {tx.description && <p className="text-[11px] text-[#71717A]">{tx.description}</p>}
+                      </td>
+                      <td className="py-3 text-[#71717A]">{new Date(tx.created_at).toLocaleString()}</td>
+                      <td className={`py-3 text-right font-black ${isCredit ? 'text-[#15803D]' : 'text-[#D97706]'}`}>
+                        {isCredit ? '+' : '-'}₹{Number(tx.amount).toFixed(2)}
+                      </td>
+                      <td className="py-3 text-right font-mono font-bold">₹{Number(tx.balance_after).toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         ) : earningsData?.commissions && earningsData.commissions.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#FDE68A] text-[#71717A] pb-2 font-semibold">
+                <tr className="border-b border-[#FDE68A] text-[#71717A] font-semibold">
                   <th className="pb-3">Date</th>
                   <th className="pb-3 text-right">Your Net Earnings (25%)</th>
                 </tr>
@@ -126,7 +192,7 @@ export default function AstrologerEarningsPage() {
               <tbody className="divide-y divide-[#FDE68A]/60 text-[#18181B]">
                 {earningsData.commissions.map((comm) => {
                   const gross = Number(comm.gross_amount) || 0;
-                  const rawNet = (comm as any).provider_net_amount ?? comm.net_payout;
+                  const rawNet = comm.provider_net_amount ?? comm.net_payout;
                   const netPayout =
                     rawNet !== undefined && rawNet !== null && !isNaN(Number(rawNet))
                       ? Number(rawNet)
@@ -142,8 +208,8 @@ export default function AstrologerEarningsPage() {
             </table>
           </div>
         ) : (
-          <div className="py-16 text-center text-[#71717A] text-xs">
-            No commission transactions recorded yet. Complete consultations to build your earnings ledger.
+          <div className="py-12 text-center text-[#71717A] text-xs">
+            No transactions recorded yet. Complete consultations to build your ledger.
           </div>
         )}
       </div>

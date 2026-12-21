@@ -41,103 +41,8 @@ interface RecentHistoryItem {
   isMissed?: boolean;
 }
 
-const DEFAULT_RECENT_CALLS: RecentHistoryItem[] = [
-  {
-    id: "h-1",
-    name: "venugopal",
-    avatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80",
-    time: "01:52 PM",
-    type: "call",
-    durationText: "5 min 1 sec",
-    earningsText: "₹ 10.12",
-  },
-  {
-    id: "h-2",
-    name: "Adwaith sai",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    time: "01:40 PM",
-    type: "chat",
-    durationText: "5 min",
-    earningsText: "₹ 10.02",
-  },
-  {
-    id: "h-3",
-    name: "Akshaya",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-    time: "01:34 PM",
-    type: "call",
-    durationText: "5 min",
-    earningsText: "₹ 10.04",
-  },
-  {
-    id: "h-4",
-    name: "lohith sai",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-    time: "01:29 PM",
-    type: "call",
-    durationText: "5 min",
-    earningsText: "₹ 10.01",
-  },
-  {
-    id: "h-5",
-    name: "maneesha",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    time: "01:22 PM",
-    type: "call",
-    durationText: "5 min",
-    earningsText: "₹ 10.05",
-  },
-  {
-    id: "h-6",
-    name: "Vani",
-    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
-    time: "01:16 PM",
-    type: "chat",
-    durationText: "4 min 59 sec",
-    earningsText: "₹ 9.99",
-  },
-  {
-    id: "h-7",
-    name: "ananthaiah c",
-    avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80",
-    time: "01:07 PM",
-    type: "call",
-    durationText: "9 min 3 sec",
-    earningsText: "₹ 33.31",
-  },
-  {
-    id: "h-8",
-    name: "Indla Vighneswar Reddy",
-    avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80",
-    time: "01:01 PM",
-    type: "call",
-    durationText: "5 min",
-    earningsText: "₹ 10.04",
-  },
-];
-
-const DEFAULT_MISSED_CALLS: RecentHistoryItem[] = [
-  {
-    id: "m-1",
-    name: "Kavita Rao",
-    avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80",
-    time: "12:30 PM",
-    type: "call",
-    durationText: "Missed Call",
-    earningsText: "₹ 0.00",
-    isMissed: true,
-  },
-  {
-    id: "m-2",
-    name: "Rahul Sharma",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-    time: "11:45 AM",
-    type: "call",
-    durationText: "Missed Call",
-    earningsText: "₹ 0.00",
-    isMissed: true,
-  },
-];
+const DEFAULT_RECENT_CALLS: RecentHistoryItem[] = [];
+const DEFAULT_MISSED_CALLS: RecentHistoryItem[] = [];
 
 export default function AstrologerDashboard() {
   const router = useRouter();
@@ -236,12 +141,8 @@ export default function AstrologerDashboard() {
           }
         }
 
-        if (liveCalls.length > 0) {
-          setRecentCallsList([...liveCalls, ...DEFAULT_RECENT_CALLS.slice(liveCalls.length)]);
-        }
-        if (liveMissed.length > 0) {
-          setMissedCallsList([...liveMissed, ...DEFAULT_MISSED_CALLS]);
-        }
+        setRecentCallsList(liveCalls);
+        setMissedCallsList(liveMissed);
       }
     } catch (err) {
       console.error("Dashboard data load error:", err);
@@ -335,7 +236,9 @@ export default function AstrologerDashboard() {
     }
   };
 
-  const todayEarnings = earningsData?.earnings?.available_balance ?? earningsData?.earnings?.total_earned ?? 0;
+  const availableBalance =
+    earningsData?.summary?.available_balance ?? earningsData?.earnings?.available_balance ?? 0;
+  const todayEarnings = earningsData?.summary?.today_earnings ?? 0;
   const totalConsultations = profile?.total_consultations ?? 0;
   const rating = profile?.rating ? Number(profile.rating).toFixed(1) : "5.0";
   const experienceYears = profile?.experience_years || 0;
@@ -349,14 +252,15 @@ export default function AstrologerDashboard() {
           Astrologer Portal
         </h1>
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Floating Balance Pill matching History screen */}
+          {/* Floating Available Wallet Balance Pill synced identically with /earnings and /payouts */}
           <Link
-            href="/earnings"
+            href="/payouts"
             className="bg-white px-4 py-1.5 sm:px-4.5 sm:py-2 rounded-full shadow-sm border border-amber-300 flex items-center gap-1 hover:border-amber-400 transition-colors shrink-0 whitespace-nowrap"
+            title="Available Wallet Balance (click for Withdrawals)"
           >
             <span className="text-base sm:text-lg font-black text-[#15803D]">₹</span>
             <span className="text-base sm:text-lg font-black text-[#15803D] tracking-tight">
-              {Number(todayEarnings || 0).toFixed(2)}
+              {Number(availableBalance || 0).toFixed(2)}
             </span>
           </Link>
 
@@ -722,12 +626,12 @@ export default function AstrologerDashboard() {
 
             {/* Tile 2: Muhurat */}
             <Link
-              href="/requests"
+              href="/consultations?tab=muhurat"
               className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#FEF9C3] hover:bg-[#FEF08A] border border-[#FDE68A]/80 transition-all text-center min-h-[92px]"
             >
               <span className="text-xl mb-1 text-[#D97706] select-none">✨</span>
               <span className="text-xs font-bold text-[#18181B] leading-tight">Muhurat</span>
-              <span className="text-[10px] text-[#71717A] mt-0.5">Requests</span>
+              <span className="text-[10px] text-[#71717A] mt-0.5">Bookings</span>
             </Link>
 
             {/* Tile 3: Payouts */}
@@ -763,10 +667,10 @@ export default function AstrologerDashboard() {
           >
             <span className="text-2xl mb-1 block select-none">💰</span>
             <div className="text-3xl font-black text-[#15803D] tracking-tight">
-              ₹{Number(todayEarnings || 0).toFixed(2)}
+              ₹{Number(availableBalance || 0).toFixed(2)}
             </div>
             <div className="text-xs text-[#71717A] font-medium mt-0.5">
-              Today's Earnings
+              Available Wallet • Today: ₹{Number(todayEarnings || 0).toFixed(2)}
             </div>
           </Link>
 

@@ -15,13 +15,27 @@ export interface CheckoutPrefill {
 
 export interface OpenCheckoutParams {
   amount: number; // in smallest currency subunit (e.g. paise for INR: 100 paise = ₹1)
+  packageId?: string;
+  muhuratOrderId?: string;
+  taxInclusive?: boolean;
   currency?: string; // ISO 4217 code (default 'INR')
   name?: string;
   description?: string;
   prefill?: CheckoutPrefill;
   notes?: Record<string, any>;
   themeColor?: string;
-  onSuccess: (data: { status: string; message: string; order_id: string; payment_id: string }) => void;
+  onSuccess: (data: {
+    status: string;
+    message: string;
+    order_id: string;
+    payment_id: string;
+    payment_record_id?: string;
+    invoice_number?: string | null;
+    wallet_credited?: number;
+    gst_amount?: number;
+    total_amount?: number;
+    wallet_balance?: number;
+  }) => void;
   onError: (errorMessage: string) => void;
   onDismiss?: () => void;
 }
@@ -64,6 +78,9 @@ export function loadRazorpayScript(): Promise<boolean> {
 export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): Promise<void> {
   const {
     amount,
+    packageId,
+    muhuratOrderId,
+    taxInclusive,
     currency = 'INR',
     name = 'Astrowave',
     description = 'Astrowave Consultation & Services',
@@ -75,10 +92,28 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
     onDismiss,
   } = params;
 
+  // Guard against duplicate callbacks from Razorpay handler / dismiss / failure events
+  let settled = false;
+  const finishSuccess = (payload: any) => {
+    if (settled) return;
+    settled = true;
+    onSuccess(payload);
+  };
+  const finishError = (msg: string) => {
+    if (settled) return;
+    settled = true;
+    onError(msg);
+  };
+  const finishDismiss = () => {
+    if (settled) return;
+    settled = true;
+    onDismiss?.();
+  };
+
   // 1. Ensure checkout.js script is loaded from CDN
   const isLoaded = await loadRazorpayScript();
   if (!isLoaded || !(window as any).Razorpay) {
-    onError('Unable to load Razorpay payment gateway. Please check your internet connection.');
+    finishError('Unable to load Razorpay payment gateway. Please check your internet connection.');
     return;
   }
 
@@ -99,9 +134,14 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
       credentials: 'include',
       body: JSON.stringify({
         amount,
+        ...(packageId ? { packageId } : {}),
+        ...(muhuratOrderId ? { muhuratOrderId } : {}),
+        ...(taxInclusive ? { taxInclusive: true } : {}),
         currency,
         notes: {
           ...notes,
+          ...(packageId ? { package_id: packageId } : {}),
+          ...(muhuratOrderId ? { muhurat_order_id: muhuratOrderId } : {}),
           order_id: notes.order_id || `order_${Date.now()}`,
         },
       }),
@@ -109,12 +149,12 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
 
     const data = await res.json();
     if (!res.ok || !data.order_id) {
-      onError(data.error || 'Failed to create payment order. Please try again.');
+      finishError(data.error || 'Failed to create payment order. Please try again.');
       return;
     }
     createOrderData = data;
   } catch (err: any) {
-    onError(err.message || 'Network error while initiating payment.');
+    finishError(err.message || 'Network error while initiating payment.');
     return;
   }
 
@@ -181,7 +221,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
         }
 
         if (verifyRes?.ok && (verifyData.status === 'success' || verifyData.success)) {
-          onSuccess(verifyData);
+          finishSuccess(verifyData);
           return;
         }
 
@@ -195,7 +235,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
         const reconcileData = reconcileRes ? await reconcileRes.json().catch(() => ({})) : {};
 
         if (reconcileData?.settled) {
-          onSuccess({
+          finishSuccess({
             status: 'success',
             message: 'Payment verified and wallet credited',
             order_id: response.razorpay_order_id,
@@ -204,7 +244,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
           return;
         }
 
-        onError(
+        finishError(
           verifyData.error ||
             'Payment verification failed. Any debited amount will be automatically refunded.'
         );
@@ -219,7 +259,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
           });
           const reconcileData = await reconcileRes.json().catch(() => ({}));
           if (reconcileData?.settled) {
-            onSuccess({
+            finishSuccess({
               status: 'success',
               message: 'Payment verified and wallet credited',
               order_id: response.razorpay_order_id,
@@ -230,11 +270,12 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
         } catch {
           // ignore secondary check failure
         }
-        onError(err.message || 'Error communicating with server during payment verification.');
+        finishError(err.message || 'Error communicating with server during payment verification.');
       }
     },
     modal: {
       ondismiss: async () => {
+        if (settled) return;
         // Check if user completed payment on UPI app before closing modal cleanly
         try {
           const token = getToken();
@@ -249,7 +290,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
           });
           const reconcileData = await reconcileRes.json().catch(() => ({}));
           if (reconcileData?.settled) {
-            onSuccess({
+            finishSuccess({
               status: 'success',
               message: 'Payment confirmed and wallet credited',
               order_id: createOrderData.order_id,
@@ -261,9 +302,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
           // ignore
         }
 
-        if (onDismiss) {
-          onDismiss();
-        }
+        finishDismiss();
       },
     },
   };
@@ -272,6 +311,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
 
   // 5. Register payment failure listener: report failure to trigger auto-refund if gateway captured funds
   rzp.on('payment.failed', async (failureResponse: any) => {
+    if (settled) return;
     const errorDescription =
       failureResponse?.error?.description || 'Payment was unsuccessful. You may try again.';
     const errorCode = failureResponse?.error?.code || 'PAYMENT_FAILED';
@@ -296,7 +336,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
       });
       const failData = await failRes.json().catch(() => ({}));
       if (failData?.status === 'paid') {
-        onSuccess({
+        finishSuccess({
           status: 'success',
           message: 'Payment confirmed and wallet credited',
           order_id: metaOrderId,
@@ -305,7 +345,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
         return;
       }
       if (failData?.refunded) {
-        onError(
+        finishError(
           `Payment failed, but your bank account was debited. An automatic refund (${failData.refund_id || 'initiated'}) has been triggered to return the amount.`
         );
         return;
@@ -314,7 +354,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
       // Fall back to reporting the gateway error message
     }
 
-    onError(errorDescription);
+    finishError(errorDescription);
   });
 
   rzp.open();

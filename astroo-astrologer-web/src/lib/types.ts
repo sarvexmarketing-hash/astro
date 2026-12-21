@@ -87,39 +87,76 @@ export interface ChatMessage {
   createdAt?: string;
 }
 
+export interface EarningsSummary {
+  total_earned: number;
+  available_balance: number;
+  pending_balance: number;
+  withdrawable_balance: number;
+  pending_payout_amount: number;
+  processing_withdrawals: number;
+  withdrawn_amount: number;
+  completed_withdrawals: number;
+  failed_withdrawals: number;
+  today_earnings: number;
+  min_withdrawal_amount?: number;
+  bank_status?: 'not_connected' | 'verification_pending' | 'verified' | 'verification_failed';
+  has_verified_bank?: boolean;
+}
+
 export interface EarningsData {
-  earnings: {
-    total_earned: number;
-    available_balance: number;
-    withdrawn_amount: number;
-    pending_payout_amount: number;
-  };
+  earnings: EarningsSummary;
+  summary?: EarningsSummary;
   commissions: Array<{
     id: string;
     gross_amount: number;
     commission_rate: number;
     platform_fee: number;
-    net_payout: number;
+    net_payout?: number;
+    provider_net_amount?: number;
     created_at: string;
   }>;
   payoutRequests: Array<{
     id: string;
+    transaction_uid?: string;
     amount: number;
-    status: 'pending' | 'processing' | 'completed' | 'rejected';
+    status: string;
+    bank_name?: string;
+    account_number_masked?: string;
+    ifsc_code?: string;
+    failure_reason?: string;
+    bank_reference_id?: string;
+    created_at: string;
+  }>;
+  ledger?: Array<{
+    id: string;
+    transaction_uid: string;
+    amount: number;
+    type: string;
+    balance_after: number;
+    pending_after: number;
+    reference_type: string;
+    description: string;
     created_at: string;
   }>;
 }
 
 export interface PayoutAccount {
   id: string;
-  user_id: string;
+  user_id?: string;
+  provider_id?: string;
   account_type: 'bank_account' | 'upi';
   account_holder_name: string;
-  account_number_masked?: string;
-  ifsc_code?: string;
-  upi_id?: string;
+  bank_name?: string | null;
+  account_number_masked?: string | null;
+  account_number_last4?: string | null;
+  ifsc_code?: string | null;
+  upi_id?: string | null;
   is_primary: boolean;
   is_verified: boolean;
+  verification_status?: 'not_connected' | 'verification_pending' | 'verified' | 'verification_failed';
+  verification_provider?: string | null;
+  failure_reason?: string | null;
+  verified_at?: string | null;
   created_at: string;
 }
 

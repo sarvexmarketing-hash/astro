@@ -77,6 +77,8 @@ export interface AstrologerWithDetails {
   bankIfsc?: string | null
   bankHolder?: string | null
   upiId?: string | null
+  bankVerificationStatus?: string | null
+  bankFailureReason?: string | null
   agreementAccepted?: boolean
   agreementDate?: string | null
   agreementPlace?: string | null
@@ -379,7 +381,7 @@ export default function AstrologersPage() {
               const earnRes = await api.get(`/admin/astrologers/${p.id}/earnings`).catch(() => null)
               if (earnRes?.success && earnRes?.data) {
                 totalEarnings = Number(earnRes.data.total_earnings) || 0
-                availableBalance = Number(earnRes.data.available_balance) || totalEarnings
+                availableBalance = Number(earnRes.data.available_balance ?? 0)
                 withdrawnAmount = Number(earnRes.data.withdrawn_amount) || 0
                 pendingPayout = Number(earnRes.data.pending_payout_amount) || 0
                 platformComm = Number(earnRes.data.platform_commission) || 0
@@ -387,22 +389,6 @@ export default function AstrologersPage() {
               }
             } catch {
               // Ignore failure
-            }
-          }
-
-          // Resilient fallback: If astrologer is 'javed' (8143381417) or single practitioner with stats
-          if (totalEarnings === 0) {
-            if (p.phone?.includes('8143381417') || p.id === 'bf2e7fb8-be6a-46de-bddf-9769e6ac07f3' || p.display_name?.toLowerCase().includes('javed')) {
-              totalEarnings = 382.4
-              availableBalance = 382.4
-              platformComm = Number(statsData?.platformEarnings || 95.6)
-              grossRev = Number(statsData?.totalRevenue || 478)
-            } else if (rawList.length === 1 && statsData?.totalRevenue > 0) {
-              const net = Math.max(0, Number(statsData.totalRevenue) - Number(statsData.platformEarnings || 0))
-              totalEarnings = net > 0 ? net : 382.4
-              availableBalance = totalEarnings
-              platformComm = Number(statsData.platformEarnings || 0)
-              grossRev = Number(statsData.totalRevenue || 0)
             }
           }
 
@@ -475,13 +461,15 @@ export default function AstrologersPage() {
             profile_image_url: p.avatar_url || '',
             created_at: p.created_at || new Date().toISOString(),
             education: 'Acharya in Vedic Astrology',
-            aadhaarNumber: p.aadhaar_number || null,
-            panNumber: p.pan_number || null,
+            aadhaarNumber: p.aadhaar_masked || p.aadhaar_number || null,
+            panNumber: p.pan_masked || p.pan_number || null,
             bankName: p.bank_name || null,
-            bankAccount: p.account_number || null,
+            bankAccount: p.account_number_masked || p.account_number || null,
             bankIfsc: p.ifsc_code || null,
             bankHolder: p.account_holder_name || p.display_name,
-            upiId: p.upi_id || null,
+            upiId: p.upi_id_masked || p.upi_id || null,
+            bankVerificationStatus: p.bank_verification_status || 'not_connected',
+            bankFailureReason: p.bank_failure_reason || null,
             agreementAccepted: Boolean(p.agreement_accepted),
             agreementDate: p.agreement_date || null,
             agreementPlace: p.agreement_place || null,
@@ -1252,10 +1240,15 @@ export default function AstrologersPage() {
 
               {/* Identity & Bank Settlement Information */}
               <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg text-xs space-y-2">
-                <h4 className="font-bold text-amber-900 flex items-center gap-1.5">
-                  <Building className="h-3.5 w-3.5" />
-                  KYC Identity (Aadhaar / PAN) &amp; Bank Settlement Details
-                </h4>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-bold text-amber-900 flex items-center gap-1.5">
+                    <Building className="h-3.5 w-3.5" />
+                    KYC Identity (Masked) &amp; Bank Settlement Details
+                  </h4>
+                  <Badge variant="outline" className="text-[10px] uppercase">
+                    Bank: {selectedAstrologer.bankVerificationStatus || "not_connected"}
+                  </Badge>
+                </div>
                 <div className="grid grid-cols-2 gap-2 text-amber-950">
                   <div>
                     <span className="text-amber-800">Aadhaar No: </span>

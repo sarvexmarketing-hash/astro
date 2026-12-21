@@ -26,26 +26,20 @@ export default function KundliPage() {
   const [birthDate, setBirthDate] = useState("1995-08-15");
   const [birthTime, setBirthTime] = useState("06:30");
   const [birthPlace, setBirthPlace] = useState("New Delhi, India");
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [isGenerated, setIsGenerated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedTab, setSelectedTab] = useState<"Planets" | "Charts" | "Dosha" | "Dasha">("Planets");
   const [chartData, setChartData] = useState<any>(null);
 
-  const samplePlanets = [
-    { name: "Sun", rashi: "Simha (Leo)", degree: "28° 14' 12\"", house: 1, nakshatra: "Uttara Phalguni", pada: 1, state: "Own Sign" },
-    { name: "Moon", rashi: "Meena (Pisces)", degree: "24° 51' 03\"", house: 8, nakshatra: "Revati", pada: 3, state: "Neutral" },
-    { name: "Mars", rashi: "Kanya (Virgo)", degree: "14° 22' 45\"", house: 2, nakshatra: "Hasta", pada: 2, state: "Enemy Sign" },
-    { name: "Mercury", rashi: "Simha (Leo)", degree: "12° 08' 50\"", house: 1, nakshatra: "Magha", pada: 4, state: "Friendly" },
-    { name: "Jupiter", rashi: "Vrishchika (Scorpio)", degree: "18° 33' 21\"", house: 4, nakshatra: "Jyeshtha", pada: 1, state: "Friendly" },
-    { name: "Venus", rashi: "Karka (Cancer)", degree: "06° 45' 10\"", house: 12, nakshatra: "Pushya", pada: 2, state: "Enemy Sign" },
-    { name: "Saturn", rashi: "Kumbha (Aquarius)", degree: "29° 12' 00\"", house: 7, nakshatra: "Purva Bhadra", pada: 3, state: "Own Sign" },
-    { name: "Rahu", rashi: "Tula (Libra)", degree: "08° 19' 40\"", house: 3, nakshatra: "Swati", pada: 1, state: "Exalted" },
-    { name: "Ketu", rashi: "Mesha (Aries)", degree: "08° 19' 40\"", house: 9, nakshatra: "Ashwini", pada: 3, state: "Exalted" },
-  ];
-
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!birthTime) {
+      setFormError("Please enter an exact birth time to calculate the Kundli.");
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await astrologyService.generateKundli({
@@ -56,16 +50,50 @@ export default function KundliPage() {
         birth_place: birthPlace,
         latitude: 28.6139,
         longitude: 77.209,
+        timezone: "Asia/Kolkata",
       });
       setChartData(data);
       setIsGenerated(true);
-    } catch {
-      // Fallback to sample data for preview
-      setIsGenerated(true);
+    } catch (err: any) {
+      setFormError(err?.message || "Failed to generate Kundli chart.");
     } finally {
       setIsLoading(false);
     }
   };
+
+  const livePlanets = React.useMemo(() => {
+    const rawPlanets = chartData?.planets || {};
+    const lagnaRashiNum = Number(chartData?.lagna?.rashiNumber || 1);
+    return Object.entries(rawPlanets).map(([pName, p]: [string, any]) => {
+      const degInSign = Number(p.siderealLongitude || 0) % 30;
+      const d = Math.floor(degInSign);
+      const m = Math.floor((degInSign % 1) * 60);
+      const s = Math.floor((((degInSign % 1) * 60) % 1) * 60);
+      const house = (((Number(p.rashiNumber || 1) - lagnaRashiNum) + 12) % 12) + 1;
+      return {
+        name: pName,
+        rashi: p.rashi || "-",
+        degree: `${String(d).padStart(2, "0")}° ${String(m).padStart(2, "0")}' ${String(s).padStart(2, "0")}"`,
+        house,
+        nakshatra: p.nakshatra || "-",
+        state: p.isRetrograde ? "Retrograde" : "Direct",
+      };
+    });
+  }, [chartData]);
+
+  const liveHouses = React.useMemo(() => {
+    const rawD1 = chartData?.charts?.d1 || {};
+    const abbr: Record<string, string> = {
+      Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me",
+      Jupiter: "Ju", Venus: "Ve", Saturn: "Sa", Rahu: "Ra", Ketu: "Ke",
+    };
+    const out: Record<number, string[]> = {};
+    for (let h = 1; h <= 12; h++) {
+      const arr = Array.isArray(rawD1[h] || rawD1[String(h)]) ? (rawD1[h] || rawD1[String(h)]) : [];
+      if (arr.length > 0) out[h] = arr.map((n: string) => abbr[n] || n.slice(0, 2));
+    }
+    return out;
+  }, [chartData]);
 
   return (
     <div className="min-h-screen bg-white text-[#18181B] pb-24">
@@ -183,6 +211,13 @@ export default function KundliPage() {
               />
             </div>
 
+            {formError && (
+              <div className="p-3 rounded-xl bg-[#FEE2E2] border border-red-300 text-xs text-[#991B1B] font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" />
+                <span>{formError}</span>
+              </div>
+            )}
+
             {/* Submit Button */}
             <button
               type="submit"
@@ -250,7 +285,7 @@ export default function KundliPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#FDE68A]/40 text-[#18181B]">
-                      {samplePlanets.map((p) => (
+                      {livePlanets.map((p) => (
                         <tr key={p.name} className="hover:bg-[#FFFFFF]">
                           <td className="py-2 px-3 font-bold">{p.name}</td>
                           <td className="py-2 px-3 text-[#71717A]">{p.rashi}</td>
@@ -272,20 +307,11 @@ export default function KundliPage() {
             {/* Tab 2: North Indian Diamond Chart (KundliChart) */}
             {selectedTab === "Charts" && (
               <div className="bg-white rounded-2xl border border-[#FDE68A] p-4 text-center shadow-2xs space-y-3">
-                <h4 className="text-sm font-bold text-[#18181B]">D1 Lagna / Rasi Chart</h4>
+                <h4 className="text-sm font-bold text-[#18181B]">
+                  D1 Lagna: {chartData?.lagna?.rashiEnglish} ({chartData?.lagna?.rashiSanskrit})
+                </h4>
                 <div className="flex justify-center">
-                  <KundliChart
-                    houses={{
-                      1: ["Su", "Me"],
-                      2: ["Ma"],
-                      3: ["Ra"],
-                      4: ["Ju"],
-                      7: ["Sa"],
-                      8: ["Mo"],
-                      9: ["Ke"],
-                      12: ["Ve"],
-                    }}
-                  />
+                  <KundliChart houses={liveHouses} />
                 </div>
               </div>
             )}
@@ -296,36 +322,24 @@ export default function KundliPage() {
                 <div className="p-4 bg-white rounded-2xl border border-[#FDE68A] space-y-1 shadow-2xs">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold text-[#18181B]">Manglik Dosha</h4>
-                    <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-bold">
-                      No Dosha
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${chartData?.doshas?.mangalDosha?.hasMangalDosha ? "bg-[#FEE2E2] text-[#991B1B]" : "bg-[#DCFCE7] text-[#166534]"}`}>
+                      {chartData?.doshas?.mangalDosha?.hasMangalDosha ? chartData?.doshas?.mangalDosha?.severity || "Present" : "No Dosha"}
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A]">
-                    Mars is placed in 2nd house from Lagna. No severe Manglik affliction detected.
+                    Mars placed in house {chartData?.doshas?.mangalDosha?.houseFromLagna || "-"} from Lagna.
                   </p>
                 </div>
 
                 <div className="p-4 bg-white rounded-2xl border border-[#FDE68A] space-y-1 shadow-2xs">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold text-[#18181B]">Kaal Sarp Dosha</h4>
-                    <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-bold">
-                      Not Present
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${chartData?.doshas?.kaalSarpDosha?.hasKaalSarpDosha ? "bg-[#FEE2E2] text-[#991B1B]" : "bg-[#DCFCE7] text-[#166534]"}`}>
+                      {chartData?.doshas?.kaalSarpDosha?.hasKaalSarpDosha ? "Active" : "Not Present"}
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A]">
-                    Planets are distributed across both hemispheres. Kaal Sarp yoga does not form.
-                  </p>
-                </div>
-
-                <div className="p-4 bg-white rounded-2xl border border-[#FDE68A] space-y-1 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-[#18181B]">Sade Sati Status</h4>
-                    <span className="px-2 py-0.5 rounded-full bg-[#FEF08A] text-[#78350F] text-[10px] font-bold">
-                      Setting Phase
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#71717A]">
-                    Saturn transit indicates peaceful spiritual growth and stability in career.
+                    {chartData?.doshas?.kaalSarpDosha?.description}
                   </p>
                 </div>
               </div>
@@ -336,20 +350,27 @@ export default function KundliPage() {
               <div className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-3">
                 <h4 className="text-sm font-bold text-[#18181B]">Vimshottari Dasha Periods</h4>
                 <div className="space-y-2 text-xs">
-                  <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FEF08A] flex justify-between items-center">
-                    <div>
-                      <span className="font-bold text-[#18181B]">Venus (Shukra) Mahadasha</span>
-                      <p className="text-[10px] text-[#71717A]">Active Current Period</p>
-                    </div>
-                    <span className="font-bold text-[#D97706]">2018 - 2038</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#FFFFFF] border border-[#FDE68A] flex justify-between items-center">
-                    <div>
-                      <span className="font-bold text-[#18181B]">Sun (Surya) Mahadasha</span>
-                      <p className="text-[10px] text-[#71717A]">Upcoming</p>
-                    </div>
-                    <span className="text-[#71717A]">2038 - 2044</span>
-                  </div>
+                  {(chartData?.dashas?.timeline || []).map((d: any, idx: number) => {
+                    const isCurrent =
+                      chartData?.dashas?.currentDasha?.lord === d.lord &&
+                      chartData?.dashas?.currentDasha?.startDate === d.startDate;
+                    return (
+                      <div
+                        key={`${d.lord}-${idx}`}
+                        className={`p-3 rounded-xl border flex justify-between items-center ${
+                          isCurrent ? "bg-[#FFFBEB] border-[#F7C93E]" : "bg-white border-[#FDE68A]"
+                        }`}
+                      >
+                        <div>
+                          <span className="font-bold text-[#18181B]">{d.lord} Mahadasha</span>
+                          <p className="text-[10px] text-[#71717A]">{isCurrent ? "Active Current Period" : "Mahadasha"}</p>
+                        </div>
+                        <span className={`font-bold ${isCurrent ? "text-[#D97706]" : "text-[#71717A]"}`}>
+                          {d.startDate} – {d.endDate}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

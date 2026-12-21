@@ -77,12 +77,16 @@ export interface ApplicationItem {
   documents?: any[]
   document_names?: string[]
   aadhaar_number?: string | null
+  aadhaar_masked?: string | null
   pan_number?: string | null
+  pan_masked?: string | null
   bank_name?: string | null
   account_holder_name?: string | null
   account_number?: string | null
+  account_number_masked?: string | null
   ifsc_code?: string | null
   upi_id?: string | null
+  upi_id_masked?: string | null
   agreement_accepted?: boolean
   agreement_date?: string | null
   agreement_place?: string | null
@@ -905,15 +909,15 @@ export default function AstrologerVerificationPage() {
 
               {/* Section 5: Identity & Bank Settlement Details */}
               <div className="p-4 rounded-xl border bg-amber-50/50 border-amber-200 space-y-3">
-                <h3 className="font-bold text-xs text-amber-950 uppercase tracking-wider">5. Identity (Aadhaar / PAN) &amp; Bank Details</h3>
+                <h3 className="font-bold text-xs text-amber-950 uppercase tracking-wider">5. Identity (Masked) &amp; Bank Details</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-2.5 bg-white rounded-lg border border-amber-100">
                     <span className="text-zinc-500 block">Aadhaar Number:</span>
-                    <span className="font-mono font-bold text-zinc-900">{selectedApp.aadhaar_number || "Not provided"}</span>
+                    <span className="font-mono font-bold text-zinc-900">{selectedApp.aadhaar_masked || selectedApp.aadhaar_number || "Not provided"}</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-lg border border-amber-100">
                     <span className="text-zinc-500 block">PAN Number:</span>
-                    <span className="font-mono font-bold uppercase text-zinc-900">{selectedApp.pan_number || "Not provided"}</span>
+                    <span className="font-mono font-bold uppercase text-zinc-900">{selectedApp.pan_masked || selectedApp.pan_number || "Not provided"}</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-lg border border-amber-100">
                     <span className="text-zinc-500 block">Bank Name:</span>
@@ -924,17 +928,17 @@ export default function AstrologerVerificationPage() {
                     <span className="font-semibold text-zinc-900">{selectedApp.account_holder_name || "Not provided"}</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-lg border border-amber-100">
-                    <span className="text-zinc-500 block">Account Number:</span>
-                    <span className="font-mono font-bold text-zinc-900">{selectedApp.account_number || "Not provided"}</span>
+                    <span className="text-zinc-500 block">Account Number (Masked):</span>
+                    <span className="font-mono font-bold text-zinc-900">{selectedApp.account_number_masked || selectedApp.account_number || "Not provided"}</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-lg border border-amber-100">
                     <span className="text-zinc-500 block">IFSC Code:</span>
                     <span className="font-mono font-bold uppercase text-zinc-900">{selectedApp.ifsc_code || "Not provided"}</span>
                   </div>
-                  {selectedApp.upi_id && (
+                  {(selectedApp.upi_id_masked || selectedApp.upi_id) && (
                     <div className="p-2.5 bg-white rounded-lg border border-amber-100 sm:col-span-2">
-                      <span className="text-zinc-500 block">UPI ID:</span>
-                      <span className="font-mono font-semibold text-zinc-900">{selectedApp.upi_id}</span>
+                      <span className="text-zinc-500 block">UPI ID (Masked):</span>
+                      <span className="font-mono font-semibold text-zinc-900">{selectedApp.upi_id_masked || selectedApp.upi_id}</span>
                     </div>
                   )}
                 </div>

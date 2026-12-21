@@ -42,9 +42,9 @@ export default function AstrologerCard({ astrologer, onInsufficientBalance }: As
       });
 
       if (type === 'chat') {
-        router.push(`/chat/${consultation.id}`);
+        router.push(`/chat/${astrologer.id}`);
       } else {
-        router.push(`/call/${consultation.id}?type=${type}&caller=true`);
+        router.push(`/call/${astrologer.id}?type=${type}&caller=true`);
       }
     } catch (err: any) {
       const msg = err.message || 'Failed to start consultation';

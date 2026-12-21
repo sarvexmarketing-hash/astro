@@ -1,23 +1,22 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { consultationsService } from '../../services/consultations';
 import { astrologerService } from '../../services/astrologer';
-import { Consultation, EarningsData } from '../../lib/types';
+import { EarningsData } from '../../lib/types';
 import {
   Phone,
   PhoneOff,
   MessageSquare,
   Home,
-  Clock,
   User,
   RotateCcw,
   Loader2,
-  Calendar,
+  Sparkles,
 } from 'lucide-react';
 
 interface HistoryItem {
@@ -31,119 +30,17 @@ interface HistoryItem {
   isMissed?: boolean;
 }
 
-const DEFAULT_RECENT_CALLS: HistoryItem[] = [
-  {
-    id: 'h-1',
-    name: 'venugopal',
-    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
-    time: '01:52 PM',
-    type: 'call',
-    durationText: '5 min 1 sec',
-    earningsText: '₹ 10.12',
-  },
-  {
-    id: 'h-2',
-    name: 'Adwaith sai',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    time: '01:40 PM',
-    type: 'chat',
-    durationText: '5 min',
-    earningsText: '₹ 10.02',
-  },
-  {
-    id: 'h-3',
-    name: 'Akshaya',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-    time: '01:34 PM',
-    type: 'call',
-    durationText: '5 min',
-    earningsText: '₹ 10.04',
-  },
-  {
-    id: 'h-4',
-    name: 'lohith sai',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    time: '01:29 PM',
-    type: 'call',
-    durationText: '5 min',
-    earningsText: '₹ 10.01',
-  },
-  {
-    id: 'h-5',
-    name: 'maneesha',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    time: '01:22 PM',
-    type: 'call',
-    durationText: '5 min',
-    earningsText: '₹ 10.05',
-  },
-  {
-    id: 'h-6',
-    name: 'Vani',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-    time: '01:16 PM',
-    type: 'chat',
-    durationText: '4 min 59 sec',
-    earningsText: '₹ 9.99',
-  },
-  {
-    id: 'h-7',
-    name: 'ananthaiah c',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    time: '01:07 PM',
-    type: 'call',
-    durationText: '9 min 3 sec',
-    earningsText: '₹ 33.31',
-  },
-  {
-    id: 'h-8',
-    name: 'Indla Vighneswar Reddy',
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    time: '01:01 PM',
-    type: 'call',
-    durationText: '5 min',
-    earningsText: '₹ 10.04',
-  },
-  {
-    id: 'h-9',
-    name: 'ananthaiah c',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    time: '12:54 PM',
-    type: 'call',
-    durationText: '0 min 42 sec',
-    earningsText: '₹ 0.62',
-  },
-];
-
-const DEFAULT_MISSED_CALLS: HistoryItem[] = [
-  {
-    id: 'm-1',
-    name: 'Kavita Rao',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-    time: '12:30 PM',
-    type: 'call',
-    durationText: 'Missed Call',
-    earningsText: '₹ 0.00',
-    isMissed: true,
-  },
-  {
-    id: 'm-2',
-    name: 'Rahul Sharma',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    time: '11:45 AM',
-    type: 'call',
-    durationText: 'Missed Call',
-    earningsText: '₹ 0.00',
-    isMissed: true,
-  },
-];
-
-export default function AstrologerConsultationsPage() {
+function AstrologerConsultationsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
   const { isAuthenticated, isAstrologer, isLoading: authLoading } = useAuth();
-  const [activeTab, setActiveTab] = useState<'recent' | 'missed'>('recent');
-  const [historyItems, setHistoryItems] = useState<HistoryItem[]>(DEFAULT_RECENT_CALLS);
-  const [missedItems, setMissedItems] = useState<HistoryItem[]>(DEFAULT_MISSED_CALLS);
+  const [activeTab, setActiveTab] = useState<'recent' | 'missed' | 'muhurat'>(
+    tabParam === 'muhurat' ? 'muhurat' : 'recent'
+  );
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [missedItems, setMissedItems] = useState<HistoryItem[]>([]);
+  const [muhuratOrders, setMuhuratOrders] = useState<any[]>([]);
   const [earnings, setEarnings] = useState<EarningsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -162,20 +59,25 @@ export default function AstrologerConsultationsPage() {
   const loadHistory = async () => {
     try {
       setIsLoading(true);
-      const [consultations, earn] = await Promise.allSettled([
+      const [historyRes, earningsRes, muhuratRes] = await Promise.allSettled([
         consultationsService.getHistory(),
         astrologerService.getEarnings(),
+        consultationsService.listMuhuratOrders(),
       ]);
 
-      if (earn.status === 'fulfilled' && earn.value) {
-        setEarnings(earn.value);
+      if (earningsRes.status === 'fulfilled') {
+        setEarnings(earningsRes.value);
       }
 
-      if (consultations.status === 'fulfilled' && consultations.value && consultations.value.length > 0) {
+      if (muhuratRes.status === 'fulfilled' && Array.isArray(muhuratRes.value)) {
+        setMuhuratOrders(muhuratRes.value);
+      }
+
+      if (historyRes.status === 'fulfilled' && historyRes.value && historyRes.value.length > 0) {
         const liveCalls: HistoryItem[] = [];
         const liveMissed: HistoryItem[] = [];
 
-        for (const c of consultations.value) {
+        for (const c of historyRes.value) {
           const isCall = c.type === 'call' || c.type === 'video';
           const isMissed = c.state === 'CANCELLED' || c.state === 'EXPIRED';
           const dSec = c.total_duration_seconds || 0;
@@ -198,7 +100,7 @@ export default function AstrologerConsultationsPage() {
           const earnText = `₹ ${amountVal.toFixed(2)}`;
           const timeStr = c.created_at
             ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : '01:00 PM';
+            : '';
 
           const item: HistoryItem = {
             id: c.id,
@@ -218,169 +120,210 @@ export default function AstrologerConsultationsPage() {
           }
         }
 
-        if (liveCalls.length > 0) {
-          setHistoryItems([...liveCalls, ...DEFAULT_RECENT_CALLS.slice(liveCalls.length)]);
-        }
-        if (liveMissed.length > 0) {
-          setMissedItems([...liveMissed, ...DEFAULT_MISSED_CALLS]);
-        }
+        setHistoryItems(liveCalls);
+        setMissedItems(liveMissed);
+      } else {
+        setHistoryItems([]);
+        setMissedItems([]);
       }
     } catch (err) {
-      console.warn('Failed to load history:', err);
+      console.error('Failed to load consultation history:', err);
     } finally {
       setIsLoading(false);
     }
   };
 
+  if (authLoading || (isLoading && !earnings)) {
+    return (
+      <div className="min-h-screen bg-[#FFF5F0] flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#FA5A2A]" />
+      </div>
+    );
+  }
+
   const displayedList = activeTab === 'recent' ? historyItems : missedItems;
-  const balanceDisplay = earnings?.earnings?.available_balance !== undefined
-    ? Number(earnings.earnings.available_balance).toFixed(2)
-    : earnings?.earnings?.total_earned !== undefined
-    ? Number(earnings.earnings.total_earned).toFixed(2)
-    : '0.00';
+  const availableVal = earnings?.summary?.available_balance ?? earnings?.earnings?.available_balance ?? 0;
+  const balanceDisplay = Number(availableVal).toFixed(2);
 
   return (
     <div className="min-h-screen bg-[#FFF5F0] text-[#1F1F1F] pb-24 -m-4 sm:-m-6 lg:-m-8 p-4 sm:p-6 lg:p-8">
       <div className="max-w-2xl mx-auto space-y-5">
-        {/* ========================================================================= */}
-        {/* TOP HEADER: "History" with Floating Balance Pill                           */}
-        {/* ========================================================================= */}
         <div className="flex items-center justify-between pt-2">
-          <h1 className="text-3xl font-extrabold text-[#1F1F1F] tracking-tight">
-            History
-          </h1>
+          <h1 className="text-3xl font-extrabold text-[#1F1F1F] tracking-tight">History & Bookings</h1>
 
-          {/* Floating Balance Pill */}
-          <div className="bg-white px-4 py-2 rounded-full shadow-sm border border-amber-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
+          <Link
+            href="/payouts"
+            className="bg-white px-4 py-2 rounded-full shadow-sm border border-amber-300 flex items-center gap-1 shrink-0 whitespace-nowrap"
+          >
             <span className="text-base sm:text-lg font-black text-[#15803D]">₹</span>
             <span className="text-base sm:text-lg font-black text-[#15803D] tracking-tight">
               {balanceDisplay}
             </span>
-          </div>
+          </Link>
         </div>
 
-        {/* ========================================================================= */}
-        {/* TABS: "Recent Calls" vs "Missed Calls"                                    */}
-        {/* ========================================================================= */}
-        <div className="flex items-center gap-3 pt-1">
-          {/* Recent Calls Button */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             onClick={() => setActiveTab('recent')}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs ${
               activeTab === 'recent'
                 ? 'bg-[#FA5A2A] text-white shadow-orange-300/40'
                 : 'bg-white text-[#1F1F1F] border border-orange-100 hover:bg-orange-50/50'
             }`}
           >
             <Phone className={`w-4 h-4 ${activeTab === 'recent' ? 'text-white' : 'text-[#FA5A2A]'}`} />
-            <span>Recent Calls</span>
+            <span>Consultations ({historyItems.length})</span>
           </button>
 
-          {/* Missed Calls Button */}
           <button
             onClick={() => setActiveTab('missed')}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs ${
               activeTab === 'missed'
                 ? 'bg-[#FA5A2A] text-white shadow-orange-300/40'
                 : 'bg-white text-[#1F1F1F] border border-orange-100 hover:bg-orange-50/50'
             }`}
           >
             <PhoneOff className={`w-4 h-4 ${activeTab === 'missed' ? 'text-white' : 'text-[#71717A]'}`} />
-            <span>Missed Calls</span>
+            <span>Missed ({missedItems.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('muhurat')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs ${
+              activeTab === 'muhurat'
+                ? 'bg-[#FA5A2A] text-white shadow-orange-300/40'
+                : 'bg-white text-[#1F1F1F] border border-orange-100 hover:bg-orange-50/50'
+            }`}
+          >
+            <Sparkles className={`w-4 h-4 ${activeTab === 'muhurat' ? 'text-white' : 'text-[#D97706]'}`} />
+            <span>Muhurat Bookings ({muhuratOrders.length})</span>
           </button>
         </div>
 
-        {/* ========================================================================= */}
-        {/* CONSULTATION LIST                                                         */}
-        {/* ========================================================================= */}
-        <div className="bg-transparent divide-y divide-orange-100/70 pt-2">
-          {displayedList.map((item) => (
-            <div
-              key={item.id}
-              className="py-4 flex items-center justify-between gap-3 group transition-colors hover:bg-white/40 px-2 rounded-2xl"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                {/* Circular Avatar */}
-                <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0 bg-orange-100 border border-orange-200/60 shadow-xs">
-                  <Image
-                    src={item.avatar}
-                    alt={item.name}
-                    width={48}
-                    height={48}
-                    className="w-full h-full object-cover"
-                    unoptimized
-                  />
-                </div>
-
-                {/* Name & Call/Chat Duration Subtitle */}
-                <div className="min-w-0">
-                  <h3 className="text-[15px] font-semibold text-[#1F1F1F] truncate leading-tight">
-                    {item.name}
-                  </h3>
-                  <div className="flex items-center gap-1.5 text-xs text-[#71717A] mt-1 font-normal">
-                    <span>{item.time}</span>
-                    <span>•</span>
-                    <span className="inline-flex items-center gap-1">
-                      {item.isMissed ? (
-                        <PhoneOff className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                      ) : item.type === 'call' ? (
-                        <Phone className="w-3.5 h-3.5 text-[#1F1F1F] shrink-0" />
-                      ) : (
-                        <MessageSquare className="w-3.5 h-3.5 text-[#1F1F1F] shrink-0" />
-                      )}
-                      <span>{item.durationText}</span>
-                    </span>
+        {activeTab === 'muhurat' ? (
+          <div className="space-y-3 pt-2">
+            {muhuratOrders.length === 0 ? (
+              <div className="py-12 text-center bg-white rounded-3xl border border-orange-100 text-xs text-[#71717A]">
+                No paid Muhurat bookings available right now.
+              </div>
+            ) : (
+              muhuratOrders.map((m) => (
+                <div
+                  key={m.id}
+                  className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#18181B]">
+                        {m.service_icon || '🕉️'} {m.event_name || m.service_name}
+                      </h3>
+                      {m.telugu_name && <p className="text-xs font-semibold text-[#B45309]">{m.telugu_name}</p>}
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Customer: <strong>{m.customer_display_name || 'Seeker'}</strong> • {m.place || 'India'}
+                      </p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Date: {String(m.start_date || '').slice(0, 10)}
+                        {m.notes ? ` • Notes: ${m.notes}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-sm font-black text-[#15803D]">
+                        ₹{Number(m.amount).toLocaleString('en-IN')}
+                      </span>
+                      <span className="block text-[10px] uppercase font-bold text-[#B45309] mt-0.5">
+                        {m.status}
+                      </span>
+                    </div>
                   </div>
                 </div>
+              ))
+            )}
+          </div>
+        ) : displayedList.length === 0 ? (
+          <div className="py-12 text-center bg-white rounded-3xl border border-orange-100 text-xs text-[#71717A]">
+            No consultation records found yet.
+          </div>
+        ) : (
+          <div className="bg-transparent divide-y divide-orange-100/70 pt-2">
+            {displayedList.map((item) => (
+              <div
+                key={item.id}
+                className="py-4 flex items-center justify-between gap-3 group transition-colors hover:bg-white/40 px-2 rounded-2xl"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0 bg-orange-100 border border-orange-200/60 shadow-xs">
+                    <Image
+                      src={item.avatar}
+                      alt={item.name}
+                      width={48}
+                      height={48}
+                      className="w-full h-full object-cover"
+                      unoptimized
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-semibold text-[#1F1F1F] truncate leading-tight">
+                      {item.name}
+                    </h3>
+                    <div className="flex items-center gap-1.5 text-xs text-[#71717A] mt-1 font-normal">
+                      <span>{item.time}</span>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1">
+                        {item.isMissed ? (
+                          <PhoneOff className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                        ) : item.type === 'call' ? (
+                          <Phone className="w-3.5 h-3.5 text-[#1F1F1F] shrink-0" />
+                        ) : (
+                          <MessageSquare className="w-3.5 h-3.5 text-[#1F1F1F] shrink-0" />
+                        )}
+                        <span>{item.durationText}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <span className={`text-[15px] font-semibold ${item.isMissed ? 'text-zinc-400' : 'text-[#1F1F1F]'}`}>
+                    {item.earningsText}
+                  </span>
+                </div>
               </div>
-
-              {/* Earnings Amount */}
-              <div className="shrink-0 text-right">
-                <span className={`text-[15px] font-semibold ${item.isMissed ? 'text-zinc-400' : 'text-[#1F1F1F]'}`}>
-                  {item.earningsText}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* ========================================================================= */}
-      {/* 4-TAB FIXED BOTTOM NAVIGATION BAR (Matching screenshot exactly)            */}
-      {/* ========================================================================= */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-orange-100 shadow-[0_-4px_16px_rgba(0,0,0,0.04)] px-6 py-2.5 flex items-center justify-around max-w-2xl mx-auto">
-        <Link
-          href="/dashboard"
-          className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F] transition-colors"
-        >
+        <Link href="/dashboard" className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F]">
           <Home className="w-5 h-5" />
           <span className="text-[11px] font-medium mt-1">Home</span>
         </Link>
-
-        <Link
-          href="/consultations"
-          className="flex flex-col items-center py-1 px-3 text-[#FA5A2A] font-bold"
-        >
+        <Link href="/consultations" className="flex flex-col items-center py-1 px-3 text-[#FA5A2A] font-bold">
           <RotateCcw className="w-5 h-5 text-[#FA5A2A]" />
           <span className="text-[11px] font-bold mt-1 text-[#FA5A2A]">History</span>
         </Link>
-
-        <Link
-          href="/requests"
-          className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F] transition-colors"
-        >
+        <Link href="/requests" className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F]">
           <MessageSquare className="w-5 h-5" />
           <span className="text-[11px] font-medium mt-1">Chats</span>
         </Link>
-
-        <Link
-          href="/profile"
-          className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F] transition-colors"
-        >
+        <Link href="/profile" className="flex flex-col items-center py-1 px-3 text-[#71717A] hover:text-[#1F1F1F]">
           <User className="w-5 h-5" />
           <span className="text-[11px] font-medium mt-1">Profile</span>
         </Link>
       </nav>
     </div>
+  );
+}
+
+export default function AstrologerConsultationsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FFF5F0] flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-[#FA5A2A]" />
+        </div>
+      }
+    >
+      <AstrologerConsultationsContent />
+    </Suspense>
   );
 }

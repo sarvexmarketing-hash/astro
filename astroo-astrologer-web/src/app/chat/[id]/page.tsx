@@ -7,8 +7,9 @@ import { useAuth } from '../../../context/AuthContext';
 import { useSocket } from '../../../context/SocketContext';
 import { consultationsService } from '../../../services/consultations';
 import { Consultation, ChatMessage } from '../../../lib/types';
-import { formatCustomerDob } from '../../../lib/format-dob';
+import { formatCustomerDob, formatCustomerBirthTime } from '../../../lib/format-dob';
 import { compressChatPhoto, resolveChatMediaUrl } from '../../../lib/chat-media';
+import CustomerKundliModal from '../../../components/CustomerKundliModal';
 import {
   Send,
   ArrowLeft,
@@ -59,6 +60,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
   const [endedSummary, setEndedSummary] = useState<any | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showSeekerDetails, setShowSeekerDetails] = useState(true);
+  const [showKundliModal, setShowKundliModal] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -483,6 +485,15 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
               <>
                 <button
                   type="button"
+                  onClick={() => setShowKundliModal(true)}
+                  className="px-2.5 py-2 rounded-xl bg-[#FEF08A] hover:bg-[#FACC15] text-[#78350F] border border-[#F7C93E] text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Open Seeker Kundali & Birth Time"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Kundali</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => router.push(`/call/${consultationId}?type=voice&outbound=true`)}
                   className="p-2 rounded-xl bg-[#DCFCE7] hover:bg-emerald-200 text-[#166534] border border-[#86EFAC] transition-colors cursor-pointer"
                   title="Call Seeker (Voice)"
@@ -522,7 +533,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
             </span>
             {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
               <span className="text-xs font-bold text-slate-800">
-                • {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
+                • {[formatCustomerBirthTime(consultation?.customer_birth_time), consultation?.customer_birth_place].filter(Boolean).join(' • ')}
               </span>
             )}
           </div>
@@ -552,7 +563,7 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
                 <span className="text-sm sm:text-base font-black text-black">{formattedCustomerDob || 'Not provided'}</span>
                 {(consultation?.customer_birth_time || consultation?.customer_birth_place) && (
                   <span className="block text-xs font-semibold text-slate-800 truncate">
-                    {[consultation?.customer_birth_time?.slice(0, 5), consultation?.customer_birth_place]
+                    {[formatCustomerBirthTime(consultation?.customer_birth_time), consultation?.customer_birth_place]
                       .filter(Boolean)
                       .join(' • ')}
                   </span>
@@ -789,6 +800,12 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
       </div>
 
       {/* ── Image Lightbox Modal ── */}
+      {showKundliModal && (
+        <CustomerKundliModal
+          consultationId={consultationId}
+          onClose={() => setShowKundliModal(false)}
+        />
+      )}
       {selectedImageModal && (
         <div
           onClick={() => setSelectedImageModal(null)}

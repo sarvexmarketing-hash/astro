@@ -15,7 +15,7 @@ async function bootstrapToken(): Promise<boolean> {
   if (typeof window === 'undefined') return false
   if (getToken()) return true // Already have it
   try {
-    const res = await fetch('/api/auth/token')
+    const res = await fetch('/admin/api/auth/token')
     if (res.ok) {
       const data = await res.json()
       if (data.token) {

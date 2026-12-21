@@ -1,7 +1,22 @@
 import { api } from '../lib/api-client';
 import { Wallet, Transaction } from '../lib/types';
 
+export interface RechargePackageOption {
+  id: string;
+  label: string;
+  baseAmount: number;
+  gstRatePercent: number;
+  gstAmount: number;
+  totalAmount: number;
+  popular?: boolean;
+}
+
 export const walletService = {
+  async getPackages(): Promise<RechargePackageOption[]> {
+    const res = await api.get('/wallet/packages');
+    return res.data || [];
+  },
+
   async getWallet(): Promise<Wallet> {
     const res = await api.get('/wallet');
     return res.data;
@@ -12,9 +27,15 @@ export const walletService = {
     return res.data || [];
   },
 
-  async createRechargeOrder(amount: number) {
+  async getReceipt(paymentOrOrderId: string) {
+    const res = await api.get(`/payments/receipt/${encodeURIComponent(paymentOrOrderId)}`);
+    return res.data;
+  },
+
+  async createRechargeOrder(amount: number, packageId?: string) {
     const res = await api.post('/payments/create-order', {
       amount,
+      ...(packageId ? { packageId } : {}),
       currency: 'INR',
       purpose: 'wallet_recharge',
       description: `Wallet recharge of ₹${amount}`,

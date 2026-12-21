@@ -10,6 +10,7 @@ import { WebRTCClient } from '../../../lib/webrtc';
 import { startOutgoingRing, stopCallRing } from '../../../lib/call-audio';
 import { formatCustomerDob, formatCustomerBirthTime } from '../../../lib/format-dob';
 import { Consultation } from '../../../lib/types';
+import CustomerKundliModal from '../../../components/CustomerKundliModal';
 import {
   Mic,
   MicOff,
@@ -42,6 +43,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const [callingBackId, setCallingBackId] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const [showKundliModal, setShowKundliModal] = useState(false);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
@@ -565,16 +567,34 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           </div>
         )}
 
-        <span
-          className={`px-3 py-1 rounded-full text-xs font-bold ${
-            callState === 'connected'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-              : 'bg-slate-100 text-black border border-slate-300'
-          }`}
-        >
-          {callState === 'connected' ? 'Connected' : callState === 'ended' ? 'Ended' : 'Connecting...'}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowKundliModal(true)}
+            className="px-3 py-1.5 rounded-xl bg-[#FEF08A] hover:bg-[#FACC15] text-[#78350F] border border-[#F7C93E] text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Kundali</span>
+          </button>
+
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold ${
+              callState === 'connected'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                : 'bg-slate-100 text-black border border-slate-300'
+            }`}
+          >
+            {callState === 'connected' ? 'Connected' : callState === 'ended' ? 'Ended' : 'Connecting...'}
+          </span>
+        </div>
       </div>
+
+      {showKundliModal && (
+        <CustomerKundliModal
+          consultationId={consultationId}
+          onClose={() => setShowKundliModal(false)}
+        />
+      )}
 
       {mediaError && (
         <div className="mt-3 p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs space-y-2.5">

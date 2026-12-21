@@ -6,7 +6,7 @@ import Image from "next/image"
 import logoImg from "../../../public/logo.png"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { api } from "@/lib/api-client"
+import { api, getToken } from "@/lib/api-client"
 import {
   LayoutDashboard,
   Users,
@@ -27,91 +27,45 @@ import {
 } from "lucide-react"
 
 const SIDEBAR_ITEMS = [
-  {
-    title: "Dashboard",
-    icon: LayoutDashboard,
-    href: "/",
-  },
-  {
-    title: "Users",
-    icon: Users,
-    href: "/users",
-  },
-  {
-    title: "Astrologers",
-    icon: Star,
-    href: "/astrologers",
-  },
-  {
-    title: "Astrologer Verification",
-    icon: ShieldAlert,
-    href: "/astrologers/verification",
-  },
-  {
-    title: "Consultations",
-    icon: MessageSquare,
-    href: "/consultations",
-  },
-  {
-    title: "Bookings",
-    icon: Calendar,
-    href: "/bookings",
-  },
-  {
-    title: "Payments",
-    icon: CreditCard,
-    href: "/payments",
-  },
-  {
-    title: "Services & Pooja",
-    icon: Calendar,
-    href: "/services",
-  },
-  {
-    title: "Shop & Products",
-    icon: ShoppingBag,
-    href: "/shop",
-  },
-  {
-    title: "Content",
-    icon: FileText,
-    href: "/content",
-  },
-  {
-    title: "Promotions",
-    icon: Tag,
-    href: "/promotions",
-  },
-  {
-    title: "Support",
-    icon: LifeBuoy,
-    href: "/support",
-  },
-  {
-    title: "Reports",
-    icon: BarChart3,
-    href: "/reports",
-  },
-  {
-    title: "Admin",
-    icon: ShieldAlert,
-    href: "/admin",
-  },
-  {
-    title: "Settings",
-    icon: Settings,
-    href: "/settings",
-  },
-  {
-    title: "Enquiries",
-    icon: HelpCircle,
-    href: "/enquiries",
-  }
+  { title: "Dashboard", icon: LayoutDashboard, href: "/", roles: ["admin", "super_admin", "finance", "support"] },
+  { title: "Users", icon: Users, href: "/users", roles: ["admin", "super_admin", "support"] },
+  { title: "Astrologers", icon: Star, href: "/astrologers", roles: ["admin", "super_admin", "finance", "support"] },
+  { title: "Astrologer Verification", icon: ShieldAlert, href: "/astrologers/verification", roles: ["admin", "super_admin"] },
+  { title: "Consultations", icon: MessageSquare, href: "/consultations", roles: ["admin", "super_admin", "support"] },
+  { title: "Bookings & Muhurat", icon: Calendar, href: "/bookings", roles: ["admin", "super_admin", "support"] },
+  { title: "Payments & Payouts", icon: CreditCard, href: "/payments", roles: ["admin", "super_admin", "finance"] },
+  { title: "Services & Pooja", icon: Calendar, href: "/services", roles: ["admin", "super_admin"] },
+  { title: "Shop & Products", icon: ShoppingBag, href: "/shop", roles: ["admin", "super_admin"] },
+  { title: "Content", icon: FileText, href: "/content", roles: ["admin", "super_admin"] },
+  { title: "Promotions", icon: Tag, href: "/promotions", roles: ["admin", "super_admin"] },
+  { title: "Support", icon: LifeBuoy, href: "/support", roles: ["admin", "super_admin", "support"] },
+  { title: "Reports", icon: BarChart3, href: "/reports", roles: ["admin", "super_admin", "finance"] },
+  { title: "Admin", icon: ShieldAlert, href: "/admin", roles: ["admin", "super_admin"] },
+  { title: "Settings", icon: Settings, href: "/settings", roles: ["admin", "super_admin"] },
+  { title: "Enquiries", icon: HelpCircle, href: "/enquiries", roles: ["admin", "super_admin", "support"] },
 ]
+
+function getRoleFromToken(): string {
+  try {
+    const token = getToken()
+    if (!token) return "admin"
+    const payloadPart = token.split(".")[1]
+    if (!payloadPart) return "admin"
+    const parsed = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")))
+    return String(parsed.role || "admin").toLowerCase()
+  } catch {
+    return "admin"
+  }
+}
 
 export function Sidebar({ className, isMobileOpen, onClose }: { className?: string, isMobileOpen?: boolean, onClose?: () => void }) {
   const pathname = usePathname()
   const [pendingCount, setPendingCount] = useState<number>(0)
+  const [userRole, setUserRole] = useState<string>("admin")
+
+  useEffect(() => {
+    setUserRole(getRoleFromToken())
+  }, [])
 
   useEffect(() => {
     const fetchPending = async () => {
@@ -153,7 +107,7 @@ export function Sidebar({ className, isMobileOpen, onClose }: { className?: stri
         </div>
         <div className="px-3">
           <div className="space-y-1">
-            {SIDEBAR_ITEMS.map((item) => {
+            {SIDEBAR_ITEMS.filter((item) => item.roles.includes(userRole)).map((item) => {
               const isActive =
                 item.href === "/astrologers"
                   ? pathname === "/astrologers"

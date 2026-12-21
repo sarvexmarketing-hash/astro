@@ -26,6 +26,40 @@ export const astrologyService = {
     return res.data;
   },
 
+  async getMuhuratServices() {
+    const res = await api.get('/muhurat/services');
+    return res.data || [];
+  },
+
+  async createMuhuratOrder(data: {
+    serviceId?: string;
+    eventType: string;
+    eventName?: string;
+    startDate: string;
+    endDate?: string;
+    place?: string;
+    latitude?: number;
+    longitude?: number;
+    timezone?: string;
+    notes?: string;
+    customerName?: string;
+    customerPhone?: string;
+    customerEmail?: string;
+    birthDate?: string;
+    birthTime?: string;
+    birthPlace?: string;
+    details?: Record<string, any>;
+    initiatePayment?: boolean;
+  }) {
+    const res = await api.post('/muhurat/orders', data);
+    return res.data || res;
+  },
+
+  async getMyMuhuratOrders(limit = 50, offset = 0) {
+    const res = await api.get(`/muhurat/my-orders?limit=${limit}&offset=${offset}`);
+    return res.data || [];
+  },
+
   async getDailyHoroscope(sign: string) {
     // Returns daily astrological forecast for given zodiac sign
     const signDescriptions: Record<string, string> = {

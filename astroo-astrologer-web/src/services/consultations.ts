@@ -65,4 +65,31 @@ export const consultationsService = {
     const res = await api.post('/chat/send', data);
     return res.data || res.message;
   },
+
+  async getKundli(consultationId: string, approximate = false) {
+    const res = await api.get(
+      `/consultations/${consultationId}/kundli${approximate ? '?approximate=true' : ''}`
+    );
+    return res.data;
+  },
+
+  async saveKundliBirthDetails(
+    consultationId: string,
+    payload: {
+      birthDate: string;
+      birthTime?: string | null;
+      birthPlace?: string;
+      timezone?: string;
+      birthTimeUnknown?: boolean;
+      generateApproximateIfUnknown?: boolean;
+    }
+  ) {
+    const res = await api.post(`/consultations/${consultationId}/kundli/birth-details`, payload);
+    return res.data;
+  },
+
+  async listMuhuratOrders() {
+    const res = await api.get('/muhurat/astrologer-orders');
+    return res.data || [];
+  },
 };

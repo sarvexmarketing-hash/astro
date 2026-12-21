@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { consultationsService } from "@/services/consultations";
 import { poojaService } from "@/services/pooja";
+import { astrologyService } from "@/services/astrology";
 import { Consultation, PoojaBooking } from "@/lib/types";
 import {
   ArrowLeft,
@@ -13,16 +14,25 @@ import {
   Phone,
   RefreshCw,
   Loader2,
-  CheckCircle2,
-  XCircle,
+  Sparkles,
 } from "lucide-react";
 
-export default function BookingsAndHistoryPage() {
+function BookingsAndHistoryContent() {
   const router = useRouter();
-  const [selectedMainTab, setSelectedMainTab] = useState<"Consultations" | "Pooja">("Consultations");
+  const searchParams = useSearchParams();
+  const initialTabParam = String(searchParams.get("tab") || "").toLowerCase();
+  const defaultMainTab: "Consultations" | "Muhurat" | "Pooja" =
+    initialTabParam === "muhurat"
+      ? "Muhurat"
+      : initialTabParam === "pooja"
+      ? "Pooja"
+      : "Consultations";
+
+  const [selectedMainTab, setSelectedMainTab] = useState<"Consultations" | "Muhurat" | "Pooja">(defaultMainTab);
   const [selectedPoojaTab, setSelectedPoojaTab] = useState<"Upcoming" | "Completed" | "Cancelled">("Upcoming");
 
   const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [muhuratOrders, setMuhuratOrders] = useState<any[]>([]);
   const [poojaBookings, setPoojaBookings] = useState<PoojaBooking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -36,6 +46,9 @@ export default function BookingsAndHistoryPage() {
       if (selectedMainTab === "Consultations") {
         const list = await consultationsService.getHistory();
         setConsultations(list || []);
+      } else if (selectedMainTab === "Muhurat") {
+        const orders = await astrologyService.getMyMuhuratOrders();
+        setMuhuratOrders(orders || []);
       } else {
         const bookings = await poojaService.getMyBookings();
         setPoojaBookings(bookings || []);
@@ -59,7 +72,6 @@ export default function BookingsAndHistoryPage() {
   return (
     <div className="min-h-screen bg-white text-[#18181B] pb-24">
       <div className="max-w-md sm:max-w-xl md:max-w-2xl mx-auto px-4 py-3 space-y-4">
-        {/* Top App Bar */}
         <div className="flex items-center justify-between py-2 border-b border-[#FDE68A]/60">
           <div className="flex items-center gap-3">
             <button
@@ -69,7 +81,11 @@ export default function BookingsAndHistoryPage() {
               <ArrowLeft className="w-6 h-6" />
             </button>
             <h1 className="text-xl font-bold text-[#18181B]">
-              {selectedMainTab === "Consultations" ? "Consultation History" : "My Pooja Bookings"}
+              {selectedMainTab === "Consultations"
+                ? "Consultation History"
+                : selectedMainTab === "Muhurat"
+                ? "My Muhurat Bookings"
+                : "My Pooja Bookings"}
             </h1>
           </div>
 
@@ -83,31 +99,22 @@ export default function BookingsAndHistoryPage() {
 
         {/* Main Tab Switcher */}
         <div className="flex border-b border-[#FDE68A]">
-          <button
-            type="button"
-            onClick={() => setSelectedMainTab("Consultations")}
-            className={`flex-1 py-2.5 text-center text-xs font-bold border-b-2 transition-all ${
-              selectedMainTab === "Consultations"
-                ? "border-[#D97706] text-[#D97706]"
-                : "border-transparent text-[#71717A] hover:text-[#18181B]"
-            }`}
-          >
-            Consultations
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedMainTab("Pooja")}
-            className={`flex-1 py-2.5 text-center text-xs font-bold border-b-2 transition-all ${
-              selectedMainTab === "Pooja"
-                ? "border-[#D97706] text-[#D97706]"
-                : "border-transparent text-[#71717A] hover:text-[#18181B]"
-            }`}
-          >
-            Pooja Bookings
-          </button>
+          {(["Consultations", "Muhurat", "Pooja"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSelectedMainTab(tab)}
+              className={`flex-1 py-2.5 text-center text-xs font-bold border-b-2 transition-all ${
+                selectedMainTab === tab
+                  ? "border-[#D97706] text-[#D97706]"
+                  : "border-transparent text-[#71717A] hover:text-[#18181B]"
+              }`}
+            >
+              {tab === "Muhurat" ? "Muhurat Bookings" : tab === "Pooja" ? "Pooja Bookings" : "Consultations"}
+            </button>
+          ))}
         </div>
 
-        {/* Pooja Sub-tabs if Pooja selected (MyPoojaBookingsScreen.kt line 36) */}
         {selectedMainTab === "Pooja" && (
           <div className="flex items-center gap-2">
             {(["Upcoming", "Completed", "Cancelled"] as const).map((tab) => (
@@ -127,14 +134,12 @@ export default function BookingsAndHistoryPage() {
           </div>
         )}
 
-        {/* Content Area */}
         {isLoading ? (
           <div className="py-20 flex flex-col items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-[#D97706]" />
             <span className="text-xs text-[#71717A] mt-2">Loading records...</span>
           </div>
         ) : selectedMainTab === "Consultations" ? (
-          /* Consultation History List */
           consultations.length === 0 ? (
             <div className="py-20 text-center space-y-2">
               <Clock className="w-12 h-12 text-[#D97706]/40 mx-auto" />
@@ -145,102 +150,196 @@ export default function BookingsAndHistoryPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {consultations.map((c) => (
-                <div
-                  key={c.id}
-                  className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-[#FEF08A] flex items-center justify-center text-[#78350F]">
-                        {c.type === "call" || c.type === "video" ? (
-                          <Phone className="w-4 h-4" />
-                        ) : (
-                          <MessageCircle className="w-4 h-4" />
-                        )}
+              {consultations.map((c) => {
+                const canResume = c.state === "ACTIVE" || c.state === "REQUESTED" || c.state === "ACCEPTED";
+                return (
+                  <div
+                    key={c.id}
+                    className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-full bg-[#FEF08A] flex items-center justify-center text-[#78350F]">
+                          {c.type === "call" || c.type === "video" ? (
+                            <Phone className="w-4 h-4" />
+                          ) : (
+                            <MessageCircle className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-bold text-[#18181B]">
+                            {c.astrologer_name || "Vedic Astrologer"}
+                          </h4>
+                          <span className="text-[10px] text-[#71717A] capitalize">
+                            {c.type} consultation
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-[#18181B]">
-                          {c.astrologer_name || "Vedic Astrologer"}
-                        </h4>
-                        <span className="text-[10px] text-[#71717A] capitalize">
-                          {c.type} consultation
-                        </span>
-                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          c.state === "ENDED"
+                            ? "bg-slate-100 text-slate-700"
+                            : c.state === "ACTIVE"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {c.state}
+                      </span>
                     </div>
 
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        c.state === "ENDED"
-                          ? "bg-slate-100 text-slate-700"
-                          : c.state === "ACTIVE"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {c.state}
-                    </span>
+                    <div className="flex items-center justify-between text-xs pt-2 border-t border-[#FDE68A]/60 text-[#71717A]">
+                      <span>{new Date(c.created_at).toLocaleDateString()}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[#18181B]">
+                          {c.total_amount ? `₹${Number(c.total_amount).toFixed(2)}` : `₹${c.rate_per_minute}/min`}
+                        </span>
+                        {canResume && c.astrologer_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                c.type === "call" || c.type === "video"
+                                  ? `/call/${c.astrologer_id}?type=${c.type}`
+                                  : `/chat/${c.astrologer_id}`
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-[#FEF08A] text-[#78350F] font-bold text-[11px] hover:bg-[#FACC15]"
+                          >
+                            Resume
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="flex items-center justify-between text-xs pt-2 border-t border-[#FDE68A]/60 text-[#71717A]">
-                    <span>{new Date(c.created_at).toLocaleDateString()}</span>
-                    <span className="font-bold text-[#18181B]">
-                      {c.total_amount ? `₹${Number(c.total_amount).toFixed(2)}` : `₹${c.rate_per_minute}/min`}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )
-        ) : (
-          /* Pooja Bookings List */
-          filteredPoojaBookings.length === 0 ? (
+        ) : selectedMainTab === "Muhurat" ? (
+          muhuratOrders.length === 0 ? (
             <div className="py-20 text-center space-y-2">
-              <Calendar className="w-12 h-12 text-[#D97706]/40 mx-auto" />
-              <h3 className="text-sm font-bold text-[#18181B]">No {selectedPoojaTab.toLowerCase()} bookings</h3>
+              <Sparkles className="w-12 h-12 text-[#D97706]/40 mx-auto" />
+              <h3 className="text-sm font-bold text-[#18181B]">No Muhurat bookings yet</h3>
               <p className="text-xs text-[#71717A]">
-                Book a personalized ritual with verified Vedic Pandits.
+                Book an auspicious Muhurat timing prepared by verified Vedic Pandits.
               </p>
               <button
-                onClick={() => router.push("/pooja")}
+                onClick={() => router.push("/muhurat")}
                 className="mt-2 px-5 py-2 rounded-xl bg-[#F7C93E] text-[#18181B] font-bold text-xs shadow-xs"
               >
-                Browse Poojas
+                Explore Muhurat Services
               </button>
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredPoojaBookings.map((b) => (
+              {muhuratOrders.map((m) => (
                 <div
-                  key={b.id}
+                  key={m.id}
                   className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2.5"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="text-sm font-bold text-[#18181B]">{b.service_name || "Vedic Pooja"}</h4>
-                      <p className="text-xs text-[#71717A] mt-0.5">Gotra: {b.gotra || "Kashyapa"}</p>
+                      <h4 className="text-sm font-bold text-[#18181B]">
+                        {m.service_icon || "🕉️"} {m.event_name || m.service_name}
+                      </h4>
+                      {m.telugu_name && (
+                        <p className="text-xs font-semibold text-[#B45309] mt-0.5">{m.telugu_name}</p>
+                      )}
+                      <p className="text-xs text-[#71717A] mt-1">
+                        {m.place ? `Place: ${m.place}` : ""} • Preferred Date: {String(m.start_date || "").slice(0, 10)}
+                      </p>
+                      {m.astrologer_name && (
+                        <p className="text-xs text-[#166534] font-semibold mt-0.5">
+                          Assigned Pandit: {m.astrologer_name}
+                        </p>
+                      )}
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        b.status === "completed"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {b.status}
-                    </span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          m.payment_status === "paid"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {m.payment_status === "paid" ? "PAID" : "PAYMENT PENDING"}
+                      </span>
+                      <span className="text-[10px] uppercase font-bold text-[#71717A]">{m.status}</span>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between text-xs pt-2 border-t border-[#FDE68A]/60 text-[#71717A]">
-                    <span>Scheduled: {b.booking_date}</span>
-                    <span className="font-bold text-[#18181B]">₹{b.total_amount}</span>
+                    <span className="font-mono text-[11px]">
+                      {m.razorpay_payment_id ? `Pay ID: ${m.razorpay_payment_id}` : `Ref: ${String(m.id).slice(0, 8)}`}
+                    </span>
+                    <span className="font-bold text-[#18181B] text-sm">
+                      ₹{Number(m.amount).toLocaleString("en-IN")}
+                    </span>
                   </div>
                 </div>
               ))}
             </div>
           )
+        ) : filteredPoojaBookings.length === 0 ? (
+          <div className="py-20 text-center space-y-2">
+            <Calendar className="w-12 h-12 text-[#D97706]/40 mx-auto" />
+            <h3 className="text-sm font-bold text-[#18181B]">No {selectedPoojaTab.toLowerCase()} bookings</h3>
+            <p className="text-xs text-[#71717A]">
+              Book a personalized ritual with verified Vedic Pandits.
+            </p>
+            <button
+              onClick={() => router.push("/pooja")}
+              className="mt-2 px-5 py-2 rounded-xl bg-[#F7C93E] text-[#18181B] font-bold text-xs shadow-xs"
+            >
+              Browse Poojas
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredPoojaBookings.map((b) => (
+              <div
+                key={b.id}
+                className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2.5"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="text-sm font-bold text-[#18181B]">{b.service_name || "Vedic Pooja"}</h4>
+                    <p className="text-xs text-[#71717A] mt-0.5">Gotra: {b.gotra || "Kashyapa"}</p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                      b.status === "completed" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {b.status}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-2 border-t border-[#FDE68A]/60 text-[#71717A]">
+                  <span>Scheduled: {b.booking_date}</span>
+                  <span className="font-bold text-[#18181B]">₹{b.total_amount}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
+  );
+}
+
+export default function BookingsAndHistoryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-white flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#D97706]" />
+        </div>
+      }
+    >
+      <BookingsAndHistoryContent />
+    </Suspense>
   );
 }

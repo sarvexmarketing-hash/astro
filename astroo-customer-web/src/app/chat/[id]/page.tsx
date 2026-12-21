@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef, use } from "react";
 import { useRouter } from "next/navigation";
 import { astrologersService } from "@/services/astrologers";
 import { consultationsService } from "@/services/consultations";
+import { walletService } from "@/services/wallet";
 import { useSocket } from "@/context/SocketContext";
 import { useAuth } from "@/context/AuthContext";
 import { Astrologer, Consultation } from "@/lib/types";
@@ -21,6 +22,7 @@ import {
   X,
   ZoomIn,
   Video,
+  Wallet as WalletIcon,
 } from "lucide-react";
 
 interface LocalChatMessage {
@@ -44,7 +46,7 @@ export default function ChatScreenPage({
   const astrologerId = resolvedParams.id;
 
   const { user } = useAuth();
-  const { socket, isConnected } = useSocket();
+  const { socket, isConnected, walletBalance: socketWalletBalance } = useSocket();
 
   const [astrologer, setAstrologer] = useState<Astrologer | null>(null);
   const [consultation, setConsultation] = useState<Consultation | null>(null);
@@ -57,10 +59,13 @@ export default function ChatScreenPage({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [liveBalance, setLiveBalance] = useState<number | null>(null);
+  const [lowBalanceNotice, setLowBalanceNotice] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const hasEndedRef = useRef<boolean>(false);
+  const preserveSessionOnNavigateRef = useRef<boolean>(false);
   const activeConsIdRef = useRef<string | null>(null);
   const joinedRef = useRef<boolean>(false);
   const durationRef = useRef<number>(0);
@@ -85,7 +90,25 @@ export default function ChatScreenPage({
 
   useEffect(() => {
     initializeChat();
+    walletService
+      .getWallet()
+      .then((w) => {
+        if (w?.balance !== undefined) setLiveBalance(Number(w.balance));
+      })
+      .catch(() => {});
   }, [astrologerId]);
+
+  useEffect(() => {
+    if (typeof socketWalletBalance === "number") {
+      setLiveBalance(socketWalletBalance);
+    }
+  }, [socketWalletBalance]);
+
+  const handleGoToRecharge = () => {
+    preserveSessionOnNavigateRef.current = true;
+    const returnTo = encodeURIComponent(`/chat/${astrologerId}`);
+    router.push(`/wallet?returnTo=${returnTo}`);
+  };
 
   // Auto-send palm photo queued from /palm-reading once consultation is ready
   useEffect(() => {
@@ -325,12 +348,30 @@ export default function ChatScreenPage({
     const handleConsultationEnded = (payload?: any) => {
       if (payload?.consultationId && payload.consultationId !== consultation.id) return;
       hasEndedRef.current = true;
+      if (payload?.reason === "insufficient_balance") {
+        setLowBalanceNotice(
+          "Your wallet balance ran low and the session was paused. Recharge now to start a new chat immediately."
+        );
+        return;
+      }
       router.push("/astrologers");
+    };
+
+    const handleInsufficientBalance = (payload?: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      if (typeof payload?.walletBalance === "number") {
+        setLiveBalance(Number(payload.walletBalance));
+      }
+      setLowBalanceNotice(
+        payload?.message ||
+          "Insufficient wallet balance to continue billing. Recharge your wallet now without losing chat history."
+      );
     };
 
     socket.on("chat_message", handleNewMessage);
     socket.on("consultation_ended", handleConsultationEnded);
     socket.on("consultation_cancelled", handleConsultationEnded);
+    socket.on("insufficient_balance", handleInsufficientBalance);
 
     const handleAstrologerJoined = (payload: any) => {
       if (
@@ -419,6 +460,7 @@ export default function ChatScreenPage({
       socket.off("chat_message", handleNewMessage);
       socket.off("consultation_ended", handleConsultationEnded);
       socket.off("consultation_cancelled", handleConsultationEnded);
+      socket.off("insufficient_balance", handleInsufficientBalance);
       socket.off("astrologer_joined", handleAstrologerJoined);
       socket.off("user_joined_room", handleUserJoinedRoom);
       socket.off("consultation_status", handleConsultationStatus);
@@ -429,9 +471,10 @@ export default function ChatScreenPage({
     };
   }, [socket, consultation?.id, astrologerId, astrologerName]);
 
-  // Cancel / end active chat if customer navigates back or closes tab
+  // Cancel / end active chat if customer navigates back or closes tab (skip if intentionally opening Recharge)
   useEffect(() => {
     const handleAbandonChat = () => {
+      if (preserveSessionOnNavigateRef.current) return;
       const consId = activeConsIdRef.current;
       if (!consId || hasEndedRef.current) return;
       hasEndedRef.current = true;
@@ -630,13 +673,23 @@ export default function ChatScreenPage({
       );
     }
 
+    const isInsufficientError = error.toLowerCase().includes("insufficient") || error.toLowerCase().includes("balance");
+
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center space-y-4 max-w-sm mx-auto">
         <div className="w-16 h-16 rounded-2xl bg-amber-100 border border-[#FDE68A] flex items-center justify-center text-3xl">
-          {isAuthError ? "🔐" : "⚠️"}
+          {isAuthError ? "🔐" : isInsufficientError ? "💰" : "⚠️"}
         </div>
         <h2 className="text-base font-bold text-[#18181B]">{error}</h2>
-        <div className="flex gap-2 w-full pt-2">
+        <div className="flex flex-col sm:flex-row gap-2 w-full pt-2">
+          {isInsufficientError && (
+            <button
+              onClick={handleGoToRecharge}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B] text-xs font-bold transition-all shadow-xs"
+            >
+              Recharge Wallet
+            </button>
+          )}
           <button
             onClick={() => router.push("/astrologers")}
             className="flex-1 py-2.5 px-4 rounded-xl border border-zinc-300 text-xs font-semibold text-[#71717A] hover:bg-zinc-50 transition-colors"
@@ -663,10 +716,12 @@ export default function ChatScreenPage({
     );
   }
 
+  const isLowBalance = typeof liveBalance === "number" && liveBalance < ratePerMin * 2;
+
   return (
-    <div className="min-h-screen bg-white text-[#18181B] flex flex-col">
-      {/* ── Chat Header (ChatScreen.kt line 390) ── */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#FDE68A] px-3 py-2.5 flex items-center justify-between shadow-2xs">
+    <div className="h-[calc(100dvh-4rem)] bg-white text-[#18181B] flex flex-col overflow-hidden">
+      {/* ── Chat Header ── */}
+      <header className="sticky top-0 z-30 bg-white border-b border-[#FDE68A] px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2 shadow-2xs shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={handleEndSession}
@@ -715,7 +770,21 @@ export default function ChatScreenPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleGoToRecharge}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-all cursor-pointer border ${
+              isLowBalance || lowBalanceNotice
+                ? "bg-[#FEF08A] border-[#D97706] text-[#78350F] animate-pulse"
+                : "bg-[#FFFBEB] border-[#F7C93E] text-[#78350F] hover:bg-[#FEF08A]"
+            }`}
+            title="Recharge Wallet without losing chat"
+          >
+            <WalletIcon className="w-3.5 h-3.5" />
+            <span>{typeof liveBalance === "number" ? `₹${liveBalance.toFixed(0)} ` : ""}Recharge</span>
+          </button>
+
           <button
             onClick={() => router.push(`/call/${astrologerId}`)}
             className="p-2 rounded-full bg-[#DCFCE7] text-[#166534] hover:bg-emerald-200 transition-colors cursor-pointer"
@@ -734,39 +803,68 @@ export default function ChatScreenPage({
 
           <button
             onClick={handleEndSession}
-            className="px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-bold text-xs transition-colors"
+            className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-bold text-xs transition-colors"
           >
             End
           </button>
         </div>
       </header>
 
-      {/* ── Timer and Billing Bar (ChatScreen.kt line 470) ── */}
-      <div className="bg-[#FEF3C7] border-b border-[#FDE68A] px-4 py-2 flex items-center justify-between text-xs sm:text-sm font-bold text-[#92400E]">
-        <div className="flex items-center gap-1.5">
+      {/* ── Timer and Billing Bar ── */}
+      <div className="bg-[#FEF3C7] border-b border-[#FDE68A] px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#92400E] shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           {hasAstrologerJoined ? (
             <>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span>Time: {formattedTime}</span>
             </>
           ) : (
             <>
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-              <span>Waiting for {astrologerName} to join...</span>
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+              <span className="truncate">Waiting for {astrologerName}...</span>
             </>
           )}
         </div>
 
-        <div>
+        <div className="flex items-center gap-3 shrink-0">
+          {typeof liveBalance === "number" && (
+            <span className={`hidden sm:inline ${isLowBalance ? "text-red-700" : "text-[#78350F]"}`}>
+              Wallet: ₹{liveBalance.toFixed(2)}
+            </span>
+          )}
           {hasAstrologerJoined ? (
             <span className="text-emerald-900 font-extrabold">Cost: ₹{currentCost}</span>
           ) : (
             <span className="text-amber-900 font-semibold">
-              ₹0.00 billed <span className="opacity-75 font-normal text-[11px]">(₹{ratePerMin}/min once joined)</span>
+              ₹0.00 billed <span className="hidden sm:inline opacity-75 font-normal text-[11px]">(₹{ratePerMin}/min once joined)</span>
             </span>
           )}
         </div>
       </div>
+
+      {/* ── Low / Insufficient Wallet Balance Banner ── */}
+      {(lowBalanceNotice || isLowBalance) && (
+        <div className="mx-3 mt-2.5 p-3 rounded-2xl bg-[#FEE2E2] border border-red-300 text-[#991B1B] flex items-center justify-between gap-3 max-w-2xl sm:mx-auto sm:w-full shrink-0">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+            <div className="text-xs">
+              <p className="font-bold">
+                {lowBalanceNotice || `Low Wallet Balance (₹${(liveBalance ?? 0).toFixed(2)})`}
+              </p>
+              <p className="text-[11px] opacity-90">
+                Recharge now to continue this chat uninterrupted. Your messages stay preserved.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleGoToRecharge}
+            className="px-3.5 py-2 rounded-xl bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B] text-xs font-bold shrink-0 shadow-2xs cursor-pointer"
+          >
+            Recharge Wallet
+          </button>
+        </div>
+      )}
 
       {/* ── Waiting for Astrologer to Join Banner ── */}
       {!hasAstrologerJoined && (
@@ -790,10 +888,15 @@ export default function ChatScreenPage({
         </div>
       )}
 
-      {/* ── Messages List (ChatScreen.kt line 493) ── */}
+      {/* ── Messages List ── */}
       <div
         ref={chatContainerRef}
-        className="flex-1 overflow-y-auto p-4 space-y-3 max-w-2xl w-full mx-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+          setShowScrollBottom(distFromBottom > 140);
+        }}
+        className="relative flex-1 overflow-y-auto p-4 space-y-3 max-w-2xl w-full mx-auto"
       >
         {messages.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
@@ -862,6 +965,18 @@ export default function ChatScreenPage({
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {showScrollBottom && (
+        <div className="flex justify-center -mt-10 mb-2 pointer-events-none z-20">
+          <button
+            type="button"
+            onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })}
+            className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#FEF08A] border border-[#F7C93E] text-[#78350F] text-xs font-bold shadow-md flex items-center gap-1"
+          >
+            <ArrowDown className="w-3.5 h-3.5" /> Latest
+          </button>
+        </div>
+      )}
 
       {/* ── Fixed Input Bar (ChatScreen.kt line 593) ── */}
       <div className="sticky bottom-0 bg-white border-t border-[#FDE68A] p-2.5 sm:p-3 shadow-lg">

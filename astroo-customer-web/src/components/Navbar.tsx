@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { useSocket } from "@/context/SocketContext";
 import { walletService } from "@/services/wallet";
 import { deriveNameFromEmail } from "@/lib/types";
 import WalletModal from "./WalletModal";
@@ -21,6 +22,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
+  const { walletBalance: socketWalletBalance } = useSocket();
   const [walletBalance, setWalletBalance] = useState<number>(0);
   const [walletOpen, setWalletOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -35,6 +37,12 @@ export default function Navbar() {
         .catch(() => {});
     }
   }, [user]);
+
+  useEffect(() => {
+    if (typeof socketWalletBalance === "number") {
+      setWalletBalance(socketWalletBalance);
+    }
+  }, [socketWalletBalance]);
 
   // Completely hide customer header on /admin routes
   if (pathname?.startsWith("/admin")) {
