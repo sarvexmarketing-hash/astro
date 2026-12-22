@@ -52,7 +52,7 @@ export default function AstrologerEarningsPage() {
             <span>Earnings & Wallet Ledger</span>
           </h1>
           <p className="text-xs sm:text-sm text-[#71717A] mt-1">
-            Authoritative backend ledger for your 25% consultation earnings and withdrawals
+            Authoritative backend ledger for 25% consultation share & 50% Muhurat commissions
           </p>
         </div>
 
@@ -72,7 +72,9 @@ export default function AstrologerEarningsPage() {
           <div className="text-2xl sm:text-3xl font-black text-[#18181B]">
             ₹{Number(s?.total_earned ?? 0).toFixed(2)}
           </div>
-          <p className="text-[10px] text-[#A16207]">Lifetime verified 25% share</p>
+          <p className="text-[10px] text-[#A16207]">
+            Consultations: ₹{Number(s?.consultation_earnings ?? 0).toFixed(2)} • Muhurat (50%): ₹{Number(s?.muhurat_earnings ?? 0).toFixed(2)}
+          </p>
         </div>
 
         <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#FDE68A] shadow-xs space-y-1">

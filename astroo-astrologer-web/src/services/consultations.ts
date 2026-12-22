@@ -102,6 +102,22 @@ export const consultationsService = {
     return res.data || res;
   },
 
+  async submitMuhuratDetails(
+    id: string,
+    payload: {
+      recommendedDate: string;
+      recommendedTime: string;
+      tithi: string;
+      nakshatra: string;
+      suitableTimings: string;
+      additionalInstructions?: string;
+      astrologerRemarks?: string;
+    }
+  ) {
+    const res = await api.post(`/muhurat/astrologer-orders/${id}/submit-details`, payload);
+    return res.data || res;
+  },
+
   async listCallbacks() {
     const res = await api.get('/consultations/callbacks/me');
     return res.data || [];

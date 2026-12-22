@@ -260,6 +260,8 @@ export default function AstrologerDashboard() {
 
   const availableBalance =
     earningsData?.summary?.available_balance ?? earningsData?.earnings?.available_balance ?? 0;
+  const muhuratEarnings =
+    earningsData?.summary?.muhurat_earnings ?? earningsData?.earnings?.muhurat_earnings ?? 0;
   const todayEarnings = earningsData?.summary?.today_earnings ?? 0;
   const totalConsultations = profile?.total_consultations ?? 0;
   const rating = profile?.rating ? Number(profile.rating).toFixed(1) : "5.0";
@@ -801,6 +803,11 @@ export default function AstrologerDashboard() {
             <div className="text-xs text-[#71717A] font-medium mt-0.5">
               Available Wallet • Today: ₹{Number(todayEarnings || 0).toFixed(2)}
             </div>
+            {muhuratEarnings > 0 && (
+              <div className="text-[11px] text-amber-800 font-bold mt-1">
+                🕉️ Muhurat 50%: ₹{Number(muhuratEarnings).toFixed(2)}
+              </div>
+            )}
           </Link>
 
           {/* Card 2: Consultations */}

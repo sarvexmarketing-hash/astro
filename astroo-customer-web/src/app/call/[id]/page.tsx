@@ -93,7 +93,16 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     }
   };
 
-  const ratePerMin = (astrologer?.call_per_minute_rate || consultation?.rate_per_minute || astrologer?.per_minute_rate || 25) + (isVideo ? 10 : 0);
+  const ratePerMin =
+    consultation?.billing_mode === "MUHURAT_INCLUDED_CONSULTATION"
+      ? 0
+      : (astrologer?.call_per_minute_rate || consultation?.rate_per_minute || astrologer?.per_minute_rate || 25) + (isVideo ? 10 : 0);
+  const isIncludedMuhuratCall = consultation?.billing_mode === "MUHURAT_INCLUDED_CONSULTATION";
+  const includedTotalSecs = Number(consultation?.included_duration_seconds || 300);
+  const initialIncludedRemaining = Math.max(
+    0,
+    includedTotalSecs - Number(consultation?.consumed_duration_seconds || 0)
+  );
   const astrologerName = astrologer?.display_name || consultation?.astrologer_name || "Astrologer";
 
   const releaseMediaElements = () => {
@@ -451,6 +460,12 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
     const handleConsultationTick = (tick: any) => {
       if (tick?.consultationId && activeConsultationIdRef.current && tick.consultationId !== activeConsultationIdRef.current) return;
+      if (tick?.billingMode === "MUHURAT_INCLUDED_CONSULTATION") {
+        if (typeof tick.remainingSeconds === "number") {
+          setRemainingSeconds(Number(tick.remainingSeconds));
+        }
+        return;
+      }
       if (typeof tick?.walletBalance === "number" || typeof tick?.remainingBalance === "number") {
         const bal = Number(tick.walletBalance ?? tick.remainingBalance);
         setLiveBalance(bal);
@@ -722,6 +737,11 @@ function CallScreenContent({ targetId }: { targetId: string }) {
         if (typeof s.graceRemainingSeconds === "number") {
           setGraceSecondsRemaining(s.graceRemainingSeconds);
         }
+        if (s.billingMode === "MUHURAT_INCLUDED_CONSULTATION") {
+          setShowRechargePanel(false);
+          setLowBalanceWarningText(null);
+          return;
+        }
         if (s.stage === "RECHARGE_REQUIRED" && !hasDismissedAutoPanel) {
           setShowRechargePanel(true);
         } else if (s.stage === "LOW_BALANCE_WARNING") {
@@ -741,6 +761,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
   // Proactive Stage 1 / Stage 2 client threshold detection from live countdown
   useEffect(() => {
+    if (isIncludedMuhuratCall) return;
     if (callState !== "Connected" || remainingSeconds === null) return;
     if (remainingSeconds <= thresholdConfig.rechargeTriggerSeconds) {
       if (!hasDismissedAutoPanel) setShowRechargePanel(true);
@@ -1021,41 +1042,57 @@ function CallScreenContent({ targetId }: { targetId: string }) {
 
               {callState === "Connected" && (
                 <div className="pt-2 space-y-2 flex flex-col items-center">
-                  {graceSecondsRemaining !== null && billingPaused ? (
-                    <p className="text-lg sm:text-xl font-extrabold text-amber-300 tracking-wide">
-                      Call ending in {formatCountdownMmSs(graceSecondsRemaining)}
-                    </p>
-                  ) : remainingSeconds !== null ? (
-                    <div className="space-y-0.5">
-                      <p className="text-2xl font-extrabold text-white tracking-wider">
-                        {formatCountdownMmSs(remainingSeconds)}
+                  {isIncludedMuhuratCall ? (
+                    <>
+                      <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold">
+                        🎁 Included 5-Min Muhurat Call • Free (₹0 wallet)
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="text-2xl font-extrabold text-[#F7C93E] tracking-wider">
+                          {formatCountdownMmSs(remainingSeconds ?? initialIncludedRemaining)}
+                        </p>
+                        <p className="text-[11px] text-white/60">included time remaining</p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {graceSecondsRemaining !== null && billingPaused ? (
+                        <p className="text-lg sm:text-xl font-extrabold text-amber-300 tracking-wide">
+                          Call ending in {formatCountdownMmSs(graceSecondsRemaining)}
+                        </p>
+                      ) : remainingSeconds !== null ? (
+                        <div className="space-y-0.5">
+                          <p className="text-2xl font-extrabold text-white tracking-wider">
+                            {formatCountdownMmSs(remainingSeconds)}
+                          </p>
+                          <p className="text-[11px] text-white/60">time remaining</p>
+                        </div>
+                      ) : null}
+
+                      <p className="text-xs font-bold text-[#FBBF24]">
+                        Cost: ₹{currentCost} (₹{ratePerMin}/min)
+                        {billingPaused ? " • Billing Paused" : ""}
                       </p>
-                      <p className="text-[11px] text-white/60">time remaining</p>
-                    </div>
-                  ) : null}
 
-                  <p className="text-xs font-bold text-[#FBBF24]">
-                    Cost: ₹{currentCost} (₹{ratePerMin}/min)
-                    {billingPaused ? " • Billing Paused" : ""}
-                  </p>
+                      {lowBalanceWarningText && !showRechargePanel && (
+                        <p className="text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-3 py-0.5">
+                          {lowBalanceWarningText}
+                        </p>
+                      )}
 
-                  {lowBalanceWarningText && !showRechargePanel && (
-                    <p className="text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-3 py-0.5">
-                      {lowBalanceWarningText}
-                    </p>
-                  )}
-
-                  {!showRechargePanel && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHasDismissedAutoPanel(false);
-                        setShowRechargePanel(true);
-                      }}
-                      className="px-4 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-white text-xs font-bold transition-all cursor-pointer"
-                    >
-                      Recharge Now
-                    </button>
+                      {!showRechargePanel && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasDismissedAutoPanel(false);
+                            setShowRechargePanel(true);
+                          }}
+                          className="px-4 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-white text-xs font-bold transition-all cursor-pointer"
+                        >
+                          Recharge Now
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -1124,7 +1161,7 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       </div>
 
       {/* In-Call Floating Recharge Panel (Matching WhatsApp Video Reference) */}
-      {showRechargePanel && callState === "Connected" && consultation?.id && (
+      {!isIncludedMuhuratCall && showRechargePanel && callState === "Connected" && consultation?.id && (
         <div className="relative z-20 w-full max-w-md mb-4 px-1 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <InSessionRechargePanel
             consultationId={consultation.id}

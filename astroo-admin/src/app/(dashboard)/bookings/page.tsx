@@ -15,8 +15,16 @@ export default function BookingsPage() {
   const [astrologers, setAstrologers] = useState<any[]>([])
   const [bookingFilter, setBookingFilter] = useState<string>("all")
   const [historyRows, setHistoryRows] = useState<any[] | null>(null)
+  const [selectedDetailsBooking, setSelectedDetailsBooking] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+
+  const formatMmSs = (secs: number) => {
+    const clamped = Math.max(0, Math.floor(Number(secs) || 0))
+    const m = Math.floor(clamped / 60)
+    const s = clamped % 60
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+  }
 
   const openHistory = async (bookingId: string) => {
     try {
@@ -82,6 +90,45 @@ export default function BookingsPage() {
         </Button>
       </div>
 
+      {/* 50/50 Muhurat Revenue & Commission Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs uppercase text-muted-foreground">Paid Muhurat Bookings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              ₹{muhuratBookings.filter((b) => b.payment_status === "paid").reduce((acc, b) => acc + Number(b.amount || 0), 0).toLocaleString("en-IN")}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {muhuratBookings.filter((b) => b.payment_status === "paid").length} paid orders
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs uppercase text-muted-foreground">Vendor 50% Commission</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-amber-700">
+              ₹{muhuratBookings.filter((b) => b.payment_status === "paid").reduce((acc, b) => acc + Number(b.vendor_commission ?? Number(b.amount || 0) * 0.5), 0).toLocaleString("en-IN")}
+            </div>
+            <p className="text-xs text-muted-foreground">50% astrologer share across paid Muhurats</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs uppercase text-muted-foreground">Platform 50% Revenue</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-emerald-700">
+              ₹{muhuratBookings.filter((b) => b.payment_status === "paid").reduce((acc, b) => acc + Number(b.platform_commission ?? Number(b.amount || 0) * 0.5), 0).toLocaleString("en-IN")}
+            </div>
+            <p className="text-xs text-muted-foreground">50% platform Muhurat revenue</p>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Authoritative Fixed Muhurat Catalog */}
       <Card>
         <CardHeader>
@@ -91,7 +138,7 @@ export default function BookingsPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            {muhuratServices.map((s) => (
+            {muhuratServices.filter((s) => s.is_active !== false).map((s) => (
               <div key={s.id} className="p-3 rounded-lg border bg-amber-50/40 text-xs space-y-1">
                 <div className="font-bold flex items-center justify-between gap-1">
                   <span className="truncate">{s.icon} {s.name}</span>
@@ -144,8 +191,10 @@ export default function BookingsPage() {
                   <TableRow>
                     <TableHead>Service (EN / TE)</TableHead>
                     <TableHead>Customer</TableHead>
-                    <TableHead>Date, Time & Place</TableHead>
-                    <TableHead className="text-right">Fixed Price</TableHead>
+                    <TableHead>Date & Place</TableHead>
+                    <TableHead>5-Min Call</TableHead>
+                    <TableHead>Muhurat Output</TableHead>
+                    <TableHead className="text-right">50/50 Split</TableHead>
                     <TableHead>Payment</TableHead>
                     <TableHead>Assigned Pandit</TableHead>
                     <TableHead>Status</TableHead>
@@ -162,7 +211,11 @@ export default function BookingsPage() {
                       if (bookingFilter === "completed") return st === "COMPLETED"
                       return true
                     })
-                    .map((b) => (
+                    .map((b) => {
+                      const vShare = Number(b.vendor_commission ?? Number(b.amount || 0) * 0.5)
+                      const pShare = Number(b.platform_commission ?? Number(b.amount || 0) * 0.5)
+                      const isSubmitted = b.muhurat_submission_status === "SUBMITTED" || Boolean(b.recommended_muhurat_date)
+                      return (
                     <TableRow key={b.id}>
                       <TableCell className="text-xs">
                         <div className="font-bold">{b.service_icon || "🕉️"} {b.event_name || b.service_name}</div>
@@ -182,8 +235,35 @@ export default function BookingsPage() {
                         </div>
                         <div className="text-muted-foreground">{b.place || "—"}</div>
                       </TableCell>
-                      <TableCell className="text-right font-bold text-xs">
-                        ₹{Number(b.amount).toLocaleString("en-IN")}
+                      <TableCell className="text-xs">
+                        <div className="font-semibold">{String(b.consultation_status || "NOT_STARTED").replace(/_/g, " ")}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {formatMmSs(b.consumed_duration_seconds || 0)} / {formatMmSs(b.included_duration_seconds || 300)}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <Badge variant={isSubmitted ? "default" : "secondary"}>
+                          {isSubmitted ? "SUBMITTED" : "PENDING"}
+                        </Badge>
+                        {isSubmitted && (
+                          <div className="mt-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedDetailsBooking(b)}
+                              className="h-6 px-2 text-[10px]"
+                            >
+                              View Details
+                            </Button>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right text-xs">
+                        <div className="font-bold">₹{Number(b.amount).toLocaleString("en-IN")}</div>
+                        <div className="text-[10px] text-amber-700">
+                          V: ₹{vShare.toFixed(0)} {b.commission_credited ? "✓" : ""}
+                        </div>
+                        <div className="text-[10px] text-emerald-700">P: ₹{pShare.toFixed(0)}</div>
                       </TableCell>
                       <TableCell>
                         <Badge variant={b.payment_status === "paid" ? "default" : "secondary"}>
@@ -238,13 +318,42 @@ export default function BookingsPage() {
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))}
+                      )
+                    })}
                 </TableBody>
               </Table>
             </div>
           )}
         </CardContent>
       </Card>
+
+      {selectedDetailsBooking && (
+        <Card className="border-emerald-300">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-base">
+              Finalized Muhurat Details — {selectedDetailsBooking.event_name || selectedDetailsBooking.service_name}
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={() => setSelectedDetailsBooking(null)}>Close</Button>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div><strong>Customer:</strong> {selectedDetailsBooking.customer_display_name || "Seeker"}</div>
+            <div><strong>Astrologer:</strong> {selectedDetailsBooking.astrologer_name || "—"}</div>
+            <div><strong>Recommended Date:</strong> {String(selectedDetailsBooking.recommended_muhurat_date || "").slice(0, 10)}</div>
+            <div><strong>Recommended Time:</strong> {selectedDetailsBooking.recommended_time || "—"}</div>
+            <div><strong>Tithi:</strong> {selectedDetailsBooking.tithi || "—"}</div>
+            <div><strong>Nakshatra:</strong> {selectedDetailsBooking.nakshatra || "—"}</div>
+            <div className="sm:col-span-2"><strong>Suitable Timings:</strong> {selectedDetailsBooking.suitable_timings || "—"}</div>
+            <div className="sm:col-span-2"><strong>Additional Instructions:</strong> {selectedDetailsBooking.additional_instructions || "—"}</div>
+            <div className="sm:col-span-2"><strong>Astrologer&apos;s Remarks:</strong> {selectedDetailsBooking.astrologer_remarks || "—"}</div>
+            <div>
+              <strong>50/50 Split:</strong> Vendor ₹{Number(selectedDetailsBooking.vendor_commission || 0).toFixed(2)} • Platform ₹{Number(selectedDetailsBooking.platform_commission || 0).toFixed(2)}
+            </div>
+            <div>
+              <strong>Included 5-Min Call:</strong> {String(selectedDetailsBooking.consultation_status || "NOT_STARTED")} ({formatMmSs(selectedDetailsBooking.consumed_duration_seconds || 0)} used)
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {historyRows && (
         <Card className="border-amber-300">

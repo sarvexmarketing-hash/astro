@@ -96,6 +96,10 @@ export interface Consultation {
   astrologer_avatar?: string;
   astrologer_is_busy?: boolean;
   queue_position?: number;
+  billing_mode?: 'PER_MINUTE' | 'MUHURAT_INCLUDED_CONSULTATION';
+  muhurat_order_id?: string | null;
+  included_duration_seconds?: number | null;
+  consumed_duration_seconds?: number | null;
   created_at: string;
 }
 
@@ -111,6 +115,7 @@ export interface ChatMessage {
   messageType?: string;
   type?: string;
   mediaUrl?: string;
+  metadata?: Record<string, any> | null;
   status?: string;
   timestamp?: string;
   createdAt?: string;

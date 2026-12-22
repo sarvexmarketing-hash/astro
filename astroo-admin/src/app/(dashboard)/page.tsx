@@ -26,6 +26,7 @@ export default function DashboardPage() {
   const [activeConsultations, setActiveConsultations] = useState(0)
   const [totalRevenue, setTotalRevenue] = useState(0)
   const [platformEarnings, setPlatformEarnings] = useState(0)
+  const [muhuratPlatformRevenue, setMuhuratPlatformRevenue] = useState(0)
   const [recentTransactions, setRecentTransactions] = useState<TransactionItem[]>([])
   const [revenueData, setRevenueData] = useState<{ name: string; total: number; label?: string }[]>([])
 
@@ -42,6 +43,7 @@ export default function DashboardPage() {
           setActiveConsultations(Number(res.data.activeConsultations) || 0)
           setTotalRevenue(Number(res.data.totalRevenue) || 0)
           setPlatformEarnings(Number(res.data.platformEarnings) || 0)
+          setMuhuratPlatformRevenue(Number(res.data.muhuratPlatformRevenue) || 0)
 
           if (Array.isArray(res.data.revenueTrend) && res.data.revenueTrend.length > 0) {
             setRevenueData(
@@ -173,7 +175,8 @@ export default function DashboardPage() {
               <>
                 <div className="text-2xl font-bold">₹{totalRevenue.toLocaleString()}</div>
                 <p className="text-xs text-emerald-600 font-medium">
-                  ₹{platformEarnings.toFixed(2)} platform fee
+                  ₹{platformEarnings.toFixed(2)} platform share
+                  {muhuratPlatformRevenue > 0 ? ` (incl. ₹${muhuratPlatformRevenue.toFixed(0)} Muhurat 50%)` : ""}
                 </p>
               </>
             )}

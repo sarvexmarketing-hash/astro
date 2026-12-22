@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, use } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { astrologersService } from "@/services/astrologers";
 import { consultationsService } from "@/services/consultations";
 import { RechargePackageOption, walletService } from "@/services/wallet";
@@ -31,6 +31,7 @@ interface LocalChatMessage {
   text: string;
   mediaUrl?: string;
   messageType?: string;
+  metadata?: Record<string, any> | null;
   isFromUser: boolean;
   timestamp: string;
   status: "SENDING" | "SENT" | "FAILED";
@@ -43,6 +44,9 @@ export default function ChatScreenPage({
   params: Promise<{ id: string }>;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const explicitConsultationId = searchParams.get("consultationId");
+  const isHistoryViewMode = searchParams.get("mode") === "history";
   const resolvedParams = use(params);
   const astrologerId = resolvedParams.id;
 
@@ -232,12 +236,18 @@ export default function ChatScreenPage({
         return;
       }
 
-      // 2. Request / Start Consultation
-      const cons = await consultationsService.request({
-        astrologer_id: astrologerId,
-        type: "chat",
-      });
+      // 2. Load existing consultation by ?consultationId= when viewing Muhurat result / chat history, otherwise request active chat
+      const cons = explicitConsultationId
+        ? await consultationsService.getById(explicitConsultationId)
+        : await consultationsService.request({
+            astrologer_id: astrologerId,
+            type: "chat",
+          });
       setConsultation(cons);
+
+      if (cons?.state === "ENDED" || isHistoryViewMode) {
+        setIsChatExpired(true);
+      }
 
       const isJoined = Boolean(cons?.astrologer_joined_at);
       setHasAstrologerJoined(isJoined);
@@ -300,6 +310,7 @@ export default function ChatScreenPage({
             text: m.content || m.text || "",
             mediaUrl: resolveChatMediaUrl(m.mediaUrl || m.media_url),
             messageType: m.messageType || m.message_type || (m.mediaUrl || m.media_url ? "image" : "text"),
+            metadata: m.metadata || null,
             isFromUser: isFromMe,
             isSystem: isSystemMsg,
             timestamp: m.createdAt || m.timestamp || new Date().toISOString(),
@@ -427,6 +438,7 @@ export default function ChatScreenPage({
             text: payload.text || payload.content || (payload.mediaUrl || payload.media_url ? "📷 Palm Photo" : ""),
             mediaUrl: resolvedIncomingMedia || undefined,
             messageType: payload.messageType || payload.message_type || (payload.mediaUrl || payload.media_url ? "image" : "text"),
+            metadata: payload.metadata || null,
             isFromUser: isFromMe,
             timestamp: payload.timestamp || payload.createdAt || new Date().toISOString(),
             status: "SENT",
@@ -1109,8 +1121,40 @@ export default function ChatScreenPage({
                       </div>
                     </div>
                   )}
-                  {message.text && (
-                    <p className="px-1.5 whitespace-pre-wrap">{message.text}</p>
+                  {message.messageType === "muhurat_result" && message.metadata?.kind === "muhurat_details" ? (
+                    <div className="space-y-2 text-[#18181B]">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#F7C93E] pb-1.5">
+                        <span className="font-extrabold text-xs text-[#92400E]">
+                          🕉️ {message.metadata.eventName || "Finalized Muhurat"}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          Confirmed
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <div><strong>Date:</strong> {message.metadata.recommendedDate}</div>
+                        <div><strong>Time:</strong> {message.metadata.recommendedTime}</div>
+                        <div><strong>Tithi:</strong> {message.metadata.tithi}</div>
+                        <div><strong>Nakshatra:</strong> {message.metadata.nakshatra}</div>
+                      </div>
+                      {message.metadata.suitableTimings && (
+                        <div className="text-[11px]">
+                          <strong>Suitable Timings:</strong> {message.metadata.suitableTimings}
+                        </div>
+                      )}
+                      {message.metadata.additionalInstructions && (
+                        <div className="text-[11px]">
+                          <strong>Instructions:</strong> {message.metadata.additionalInstructions}
+                        </div>
+                      )}
+                      {message.metadata.astrologerRemarks && (
+                        <div className="text-[11px] text-[#78350F]">
+                          <strong>Remarks:</strong> {message.metadata.astrologerRemarks}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    message.text && <p className="px-1.5 whitespace-pre-wrap">{message.text}</p>
                   )}
                 </div>
 

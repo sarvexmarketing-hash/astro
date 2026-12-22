@@ -52,6 +52,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const [iceStatus, setIceStatus] = useState<string>('new');
   const [isCustomerRecharging, setIsCustomerRecharging] = useState(false);
   const [rechargeGraceSeconds, setRechargeGraceSeconds] = useState<number | null>(null);
+  const [includedRemainingSeconds, setIncludedRemainingSeconds] = useState<number | null>(null);
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -369,6 +370,9 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       if (tick?.elapsedSeconds !== undefined) {
         setCallDuration(Number(tick.elapsedSeconds));
       }
+      if (tick?.billingMode === 'MUHURAT_INCLUDED_CONSULTATION' && typeof tick.remainingSeconds === 'number') {
+        setIncludedRemainingSeconds(Number(tick.remainingSeconds));
+      }
     };
 
     const handleRechargePaused = (payload: any) => {
@@ -448,6 +452,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       timerIntervalRef.current = setInterval(() => {
         if (!isCustomerRecharging) {
           setCallDuration((d) => d + 1);
+          setIncludedRemainingSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
         }
         setRechargeGraceSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       }, 1000);
@@ -582,7 +587,15 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
               <span>{formatTime(callDuration)}</span>
             </span>
             <span>•</span>
-            <span className="text-emerald-700 font-bold">Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min</span>
+            {consultation?.billing_mode === 'MUHURAT_INCLUDED_CONSULTATION' ? (
+              <span className="text-emerald-700 font-bold">
+                🎁 Included 5-Min Muhurat Call ({formatTime(includedRemainingSeconds ?? Math.max(0, Number(consultation.included_duration_seconds || 300) - Number(consultation.consumed_duration_seconds || 0)))} left • 50% Muhurat Commission)
+              </span>
+            ) : (
+              <span className="text-emerald-700 font-bold">
+                Your Earning: ₹{((consultation?.rate_per_minute || 25) * 0.25).toFixed(2)}/min
+              </span>
+            )}
             {formattedCustomerDob && (
               <>
                 <span>•</span>

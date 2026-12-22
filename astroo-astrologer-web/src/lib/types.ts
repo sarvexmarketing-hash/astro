@@ -67,6 +67,10 @@ export interface Consultation {
   customer_dob?: string | null;
   customer_birth_time?: string | null;
   customer_birth_place?: string | null;
+  billing_mode?: 'PER_MINUTE' | 'MUHURAT_INCLUDED_CONSULTATION';
+  muhurat_order_id?: string | null;
+  included_duration_seconds?: number | null;
+  consumed_duration_seconds?: number | null;
   created_at: string;
 }
 
@@ -89,6 +93,8 @@ export interface ChatMessage {
 
 export interface EarningsSummary {
   total_earned: number;
+  muhurat_earnings?: number;
+  consultation_earnings?: number;
   available_balance: number;
   pending_balance: number;
   withdrawable_balance: number;

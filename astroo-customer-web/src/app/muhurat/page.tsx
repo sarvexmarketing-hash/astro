@@ -28,7 +28,6 @@ interface MuhuratServiceItem {
 }
 
 const FALLBACK_MUHURAT_SERVICES: MuhuratServiceItem[] = [
-  { id: "marriage", slug: "marriage", name: "Marriage Muhurat", telugu_name: "వివాహ ముహూర్తం", description: "Auspicious Vivaha Muhurtham aligned with Nakshatra, Lagna, and Ashtakoot compatibility.", fixed_price: 2116, icon: "💍" },
   { id: "house_warming", slug: "house_warming", name: "House Warming", telugu_name: "గృహప్రవేశం", description: "Sacred Griha Pravesh Muhurat for entering your new home with peace and prosperity.", fixed_price: 1116, icon: "🏡" },
   { id: "travel", slug: "travel", name: "Travel Muhurat", telugu_name: "ప్రయాణ ముహూర్తం", description: "Safe Yatra departure timing avoiding Disha Shool and inauspicious yogas.", fixed_price: 516, icon: "✈️" },
   { id: "vehicle", slug: "vehicle", name: "Vehicle Opening", telugu_name: "వాహన ముహూర్తం", description: "Vahan Puja and delivery Muhurat for safety and longevity of your new vehicle.", fixed_price: 516, icon: "🚗" },
@@ -64,6 +63,7 @@ export default function MuhuratPage() {
   const [notes, setNotes] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [startingCallOrderId, setStartingCallOrderId] = useState<string | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<any | null>(null);
 
@@ -72,7 +72,8 @@ export default function MuhuratPage() {
       .getMuhuratServices()
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
-          setServices(list);
+          const filtered = list.filter((s: any) => String(s.slug || "").toLowerCase() !== "marriage");
+          if (filtered.length > 0) setServices(filtered);
         }
       })
       .catch(() => {});
@@ -81,6 +82,9 @@ export default function MuhuratPage() {
       .then((list) => {
         if (Array.isArray(list)) {
           setAvailableAstrologers(list);
+          if (list.length > 0) {
+            setSelectedAstrologerId((prev) => prev || list[0].id);
+          }
         }
       })
       .catch(() => {});
@@ -124,6 +128,10 @@ export default function MuhuratPage() {
     if (!bookingService) return;
     if (!customerName.trim() || !customerPhone.trim() || !place.trim() || !startDate) {
       setBookingError("Please fill in name, phone, ceremony location, and preferred date.");
+      return;
+    }
+    if (availableAstrologers.length > 0 && !selectedAstrologerId) {
+      setBookingError("Please select your preferred astrologer for this Muhurat & included 5-min consultation.");
       return;
     }
 
@@ -266,7 +274,7 @@ export default function MuhuratPage() {
                   </p>
                   {confirmedOrder.astrologerName && (
                     <p className="text-xs font-semibold">
-                      Selected Pandit: {confirmedOrder.astrologerName}
+                      Assigned Pandit: {confirmedOrder.astrologerName} (Includes complimentary 5-minute voice consultation)
                     </p>
                   )}
                   <p className="text-[11px] font-mono">
@@ -283,6 +291,30 @@ export default function MuhuratPage() {
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
+              {confirmedOrder.astrologerName && (
+                <button
+                  type="button"
+                  disabled={startingCallOrderId === confirmedOrder.id}
+                  onClick={async () => {
+                    try {
+                      setStartingCallOrderId(confirmedOrder.id);
+                      const started = await astrologyService.startMuhuratIncludedCall(confirmedOrder.id);
+                      if (started?.consultation?.id) {
+                        router.push(`/call/${started.consultation.id}?caller=true&muhuratOrderId=${confirmedOrder.id}`);
+                      }
+                    } catch (err: any) {
+                      setBookingError(err?.message || "Unable to start included 5-minute call");
+                    } finally {
+                      setStartingCallOrderId(null);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {startingCallOrderId === confirmedOrder.id
+                    ? "Connecting Included Call..."
+                    : "Start Included 5-Min Voice Call"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => router.push("/bookings?tab=muhurat")}
@@ -481,38 +513,13 @@ export default function MuhuratPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-[#18181B]">
-                    Choose Preferred Astrologer / Pandit (Optional)
+                    Select Your Preferred Astrologer / Pandit *
                   </label>
-                  {selectedAstrologerId && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAstrologerId("")}
-                      className="text-[11px] font-semibold text-[#D97706] hover:underline"
-                    >
-                      Clear selection
-                    </button>
-                  )}
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    Includes Free 5-Min Call
+                  </span>
                 </div>
-                <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAstrologerId("")}
-                    className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all flex items-center justify-between ${
-                      selectedAstrologerId === ""
-                        ? "bg-[#FFFBEB] border-[#D97706] ring-1 ring-[#D97706]"
-                        : "bg-white border-[#FDE68A] hover:bg-[#FFFBEB]/50"
-                    }`}
-                  >
-                    <div>
-                      <p className="font-bold text-[#18181B]">Any Available Verified Pandit</p>
-                      <p className="text-[11px] text-[#71717A]">
-                        Admin will assign the best specialist for your Muhurat date
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF08A] text-[#78350F]">
-                      {selectedAstrologerId === "" ? "Selected" : "Auto"}
-                    </span>
-                  </button>
+                <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
 
                   {availableAstrologers.map((astro) => {
                     const isPicked = selectedAstrologerId === astro.id;

@@ -34,6 +34,8 @@ function BookingsAndHistoryContent() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [muhuratOrders, setMuhuratOrders] = useState<any[]>([]);
   const [poojaBookings, setPoojaBookings] = useState<PoojaBooking[]>([]);
+  const [startingCallId, setStartingCallId] = useState<string | null>(null);
+  const [callActionError, setCallActionError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -234,7 +236,18 @@ function BookingsAndHistoryContent() {
             </div>
           ) : (
             <div className="space-y-3">
-              {muhuratOrders.map((m) => (
+              {callActionError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
+                  {callActionError}
+                </div>
+              )}
+              {muhuratOrders.map((m) => {
+                const remainingIncluded = Number(m.remaining_included_seconds ?? (m.included_duration_seconds ?? 300) - (m.consumed_duration_seconds ?? 0));
+                const remMins = Math.floor(Math.max(0, remainingIncluded) / 60);
+                const remSecs = Math.max(0, remainingIncluded) % 60;
+                const remLabel = `${String(remMins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}`;
+                const hasDetails = m.muhurat_submission_status === "SUBMITTED" || Boolean(m.recommended_muhurat_date);
+                return (
                 <div
                   key={m.id}
                   className="bg-white rounded-2xl border border-[#FDE68A] p-4 shadow-2xs space-y-2.5"
@@ -290,6 +303,104 @@ function BookingsAndHistoryContent() {
                     </div>
                   </div>
 
+                  {/* Complimentary 5-Min Consultation Bar */}
+                  {m.payment_status === "paid" && m.astrologer_id && (
+                    <div className="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs">
+                        <span className="font-bold text-[#78350F] block">
+                          🎁 Complimentary 5-Min Voice Call
+                        </span>
+                        <span className="text-[11px] text-[#71717A]">
+                          Status: {String(m.consultation_status || "READY").replace(/_/g, " ")} •{" "}
+                          {remainingIncluded > 0 ? `${remLabel} remaining (Free)` : "5:00 Completed"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {remainingIncluded > 0 && (
+                          <button
+                            type="button"
+                            disabled={startingCallId === m.id}
+                            onClick={async () => {
+                              try {
+                                setCallActionError(null);
+                                setStartingCallId(m.id);
+                                const res = await astrologyService.startMuhuratIncludedCall(m.id);
+                                if (res?.consultation?.id) {
+                                  router.push(`/call/${res.consultation.id}?caller=true&muhuratOrderId=${m.id}`);
+                                }
+                              } catch (err: any) {
+                                setCallActionError(err?.message || "Unable to start included Muhurat call");
+                              } finally {
+                                setStartingCallId(null);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>
+                              {startingCallId === m.id
+                                ? "Starting..."
+                                : Number(m.consumed_duration_seconds || 0) > 0
+                                ? `Resume Call (${remLabel})`
+                                : "Start Free 5-Min Call"}
+                            </span>
+                          </button>
+                        )}
+                        {m.muhurat_chat_consultation_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/chat/${m.astrologer_id}?consultationId=${m.muhurat_chat_consultation_id}&mode=history`
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-[#FEF08A] hover:bg-[#FACC15] text-[#78350F] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>View Chat</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Finalized Muhurat Details Card */}
+                  {hasDetails && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-emerald-900">
+                          🕉️ Finalized Muhurat Details
+                        </span>
+                        {m.submitted_at && (
+                          <span className="text-[10px] text-emerald-700">
+                            Submitted {new Date(m.submitted_at).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#18181B]">
+                        <div><strong>Date:</strong> {String(m.recommended_muhurat_date || "").slice(0, 10)}</div>
+                        <div><strong>Time:</strong> {m.recommended_time || "—"}</div>
+                        <div><strong>Tithi:</strong> {m.tithi || "—"}</div>
+                        <div><strong>Nakshatra:</strong> {m.nakshatra || "—"}</div>
+                      </div>
+                      {m.suitable_timings && (
+                        <div className="text-[11px] text-[#18181B]">
+                          <strong>Suitable Timings:</strong> {m.suitable_timings}
+                        </div>
+                      )}
+                      {m.additional_instructions && (
+                        <div className="text-[11px] text-[#18181B]">
+                          <strong>Instructions:</strong> {m.additional_instructions}
+                        </div>
+                      )}
+                      {m.astrologer_remarks && (
+                        <div className="text-[11px] text-[#78350F]">
+                          <strong>Astrologer Remarks:</strong> {m.astrologer_remarks}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between text-xs pt-2 border-t border-[#FDE68A]/60 text-[#71717A]">
                     <span className="font-mono text-[11px]">
                       {m.razorpay_payment_id ? `Pay ID: ${m.razorpay_payment_id}` : `Ref: ${String(m.id).slice(0, 8)}`}
@@ -299,7 +410,8 @@ function BookingsAndHistoryContent() {
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )
         ) : filteredPoojaBookings.length === 0 ? (

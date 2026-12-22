@@ -67,6 +67,11 @@ export const astrologyService = {
     return res.data || [];
   },
 
+  async startMuhuratIncludedCall(orderId: string) {
+    const res = await api.post(`/muhurat/orders/${orderId}/consultation/start`);
+    return res.data || res;
+  },
+
   async getDailyHoroscope(sign: string, dateIst?: string) {
     const query = dateIst ? `?date=${encodeURIComponent(dateIst)}` : '';
     const res = await api.get(`/astrology/horoscope/${encodeURIComponent(sign.toLowerCase())}${query}`);
