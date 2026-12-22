@@ -80,4 +80,19 @@ export const consultationsService = {
     const res = await api.post('/consultations/callback-request', data);
     return res.data || res;
   },
+
+  async getBillingStatus(id: string): Promise<any> {
+    const res = await api.get(`/consultations/${id}/billing-status`);
+    return res.data || res;
+  },
+
+  async pauseForRecharge(id: string): Promise<any> {
+    const res = await api.post(`/consultations/${id}/recharge-pause`, {});
+    return res.data || res;
+  },
+
+  async resumeFromRecharge(id: string): Promise<any> {
+    const res = await api.post(`/consultations/${id}/recharge-resume`, {});
+    return res.data || res;
+  },
 };

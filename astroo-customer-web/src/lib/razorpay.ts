@@ -17,6 +17,7 @@ export interface OpenCheckoutParams {
   amount: number; // in smallest currency subunit (e.g. paise for INR: 100 paise = ₹1)
   packageId?: string;
   muhuratOrderId?: string;
+  consultationId?: string;
   taxInclusive?: boolean;
   currency?: string; // ISO 4217 code (default 'INR')
   name?: string;
@@ -24,6 +25,8 @@ export interface OpenCheckoutParams {
   prefill?: CheckoutPrefill;
   notes?: Record<string, any>;
   themeColor?: string;
+  onOrderCreated?: (orderId: string) => void;
+  onPending?: (info: { orderId: string; paymentId?: string; message: string }) => void;
   onSuccess: (data: {
     status: string;
     message: string;
@@ -80,6 +83,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
     amount,
     packageId,
     muhuratOrderId,
+    consultationId,
     taxInclusive,
     currency = 'INR',
     name = 'Astrowave',
@@ -87,6 +91,8 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
     prefill = {},
     notes = {},
     themeColor = '#F7C93E',
+    onOrderCreated,
+    onPending,
     onSuccess,
     onError,
     onDismiss,
@@ -98,6 +104,15 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
     if (settled) return;
     settled = true;
     onSuccess(payload);
+  };
+  const finishPending = (info: { orderId: string; paymentId?: string; message: string }) => {
+    if (settled) return;
+    settled = true;
+    if (onPending) {
+      onPending(info);
+    } else {
+      onError(info.message);
+    }
   };
   const finishError = (msg: string) => {
     if (settled) return;
@@ -136,12 +151,14 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
         amount,
         ...(packageId ? { packageId } : {}),
         ...(muhuratOrderId ? { muhuratOrderId } : {}),
+        ...(consultationId ? { consultationId } : {}),
         ...(taxInclusive ? { taxInclusive: true } : {}),
         currency,
         notes: {
           ...notes,
           ...(packageId ? { package_id: packageId } : {}),
           ...(muhuratOrderId ? { muhurat_order_id: muhuratOrderId } : {}),
+          ...(consultationId ? { consultation_id: consultationId } : {}),
           order_id: notes.order_id || `order_${Date.now()}`,
         },
       }),
@@ -153,6 +170,7 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
       return;
     }
     createOrderData = data;
+    onOrderCreated?.(data.order_id);
   } catch (err: any) {
     finishError(err.message || 'Network error while initiating payment.');
     return;
@@ -256,9 +274,19 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
           return;
         }
 
+        if (reconcileData?.status === 'pending' || reconcileData?.lifecycle_status === 'PENDING') {
+          finishPending({
+            orderId: response.razorpay_order_id,
+            paymentId: reconcileData.payment_id || response.razorpay_payment_id,
+            message:
+              'Payment is pending confirmation from your bank. Tap "Recheck Payment" without paying twice.',
+          });
+          return;
+        }
+
         finishError(
           verifyData.error ||
-            'Payment is awaiting confirmation from your bank. Use "Recheck Payment" in Payment History below instead of paying again.'
+            'Payment could not be confirmed yet. Tap "Recheck Payment" or retry.'
         );
       } catch (err: any) {
         // Network failure during verify: reconcile before showing failure
@@ -284,11 +312,19 @@ export async function openRazorpayStandardCheckout(params: OpenCheckoutParams): 
             });
             return;
           }
+          if (reconcileData?.status === 'pending' || reconcileData?.lifecycle_status === 'PENDING') {
+            finishPending({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              message: 'Network interrupted while checking payment. Tap "Recheck Payment" to confirm credit.',
+            });
+            return;
+          }
         } catch {
           // ignore secondary check failure
         }
         finishError(
-          `${err.message || 'Network interruption during payment check.'} If amount was debited, tap "Recheck Payment" below before retrying.`
+          `${err.message || 'Network interruption during payment check.'} If amount was debited, tap "Recheck Payment".`
         );
       }
     },

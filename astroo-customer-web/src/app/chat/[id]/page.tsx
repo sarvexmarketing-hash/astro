@@ -4,11 +4,12 @@ import React, { useEffect, useState, useRef, use } from "react";
 import { useRouter } from "next/navigation";
 import { astrologersService } from "@/services/astrologers";
 import { consultationsService } from "@/services/consultations";
-import { walletService } from "@/services/wallet";
+import { RechargePackageOption, walletService } from "@/services/wallet";
 import { useSocket } from "@/context/SocketContext";
 import { useAuth } from "@/context/AuthContext";
 import { Astrologer, Consultation } from "@/lib/types";
 import { compressChatPhoto, resolveChatMediaUrl } from "@/lib/chat-media";
+import InSessionRechargePanel, { formatCountdownMmSs } from "@/components/InSessionRechargePanel";
 import {
   ArrowLeft,
   Phone,
@@ -61,6 +62,19 @@ export default function ChatScreenPage({
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [liveBalance, setLiveBalance] = useState<number | null>(null);
   const [lowBalanceNotice, setLowBalanceNotice] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [graceSecondsRemaining, setGraceSecondsRemaining] = useState<number | null>(null);
+  const [billingPaused, setBillingPaused] = useState(false);
+  const [isMandatoryGrace, setIsMandatoryGrace] = useState(false);
+  const [showRechargePanel, setShowRechargePanel] = useState(false);
+  const [hasDismissedAutoPanel, setHasDismissedAutoPanel] = useState(false);
+  const [isChatExpired, setIsChatExpired] = useState(false);
+  const [rechargePackages, setRechargePackages] = useState<RechargePackageOption[]>([]);
+  const [thresholdConfig, setThresholdConfig] = useState({
+    lowBalanceWarningSeconds: 120,
+    rechargeTriggerSeconds: 60,
+    paymentGraceSeconds: 120,
+  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -78,22 +92,43 @@ export default function ChatScreenPage({
   const ratePerMin = astrologer?.per_minute_rate || 25;
   const astrologerName = astrologer?.display_name || "Astrologer";
 
-  // Session Duration Timer (CRITICAL: runs ONLY when astrologer has joined the consultation)
+  // Session Duration Timer (CRITICAL: runs ONLY when astrologer joined AND billing is not paused for payment)
   useEffect(() => {
-    if (consultation?.id && consultation?.state === "ACTIVE" && hasAstrologerJoined) {
+    if (consultation?.id && consultation?.state === "ACTIVE" && hasAstrologerJoined && !isChatExpired) {
       const timer = setInterval(() => {
-        setSessionDuration((prev) => prev + 1);
+        if (!billingPaused) {
+          setSessionDuration((prev) => prev + 1);
+          setRemainingSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
+        }
+        setGraceSecondsRemaining((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       }, 1000);
       return () => clearInterval(timer);
     }
-  }, [consultation?.id, consultation?.state, hasAstrologerJoined]);
+  }, [consultation?.id, consultation?.state, hasAstrologerJoined, billingPaused, isChatExpired]);
 
   useEffect(() => {
     initializeChat();
     walletService
+      .getPackagesWithConfig()
+      .then(({ packages, config }) => {
+        if (packages.length > 0) setRechargePackages(packages);
+        if (config) {
+          setThresholdConfig({
+            lowBalanceWarningSeconds: config.lowBalanceWarningSeconds,
+            rechargeTriggerSeconds: config.rechargeTriggerSeconds,
+            paymentGraceSeconds: config.paymentGraceSeconds,
+          });
+        }
+      })
+      .catch(() => {});
+    walletService
       .getWallet()
       .then((w) => {
-        if (w?.balance !== undefined) setLiveBalance(Number(w.balance));
+        if (w?.balance !== undefined) {
+          const bal = Number(w.balance);
+          setLiveBalance(bal);
+          setRemainingSeconds(Math.max(0, Math.floor((bal / Math.max(1, ratePerMin)) * 60)));
+        }
       })
       .catch(() => {});
   }, [astrologerId]);
@@ -101,8 +136,63 @@ export default function ChatScreenPage({
   useEffect(() => {
     if (typeof socketWalletBalance === "number") {
       setLiveBalance(socketWalletBalance);
+      setRemainingSeconds(Math.max(0, Math.floor((socketWalletBalance / Math.max(1, ratePerMin)) * 60)));
     }
-  }, [socketWalletBalance]);
+  }, [socketWalletBalance, ratePerMin]);
+
+  // Sync authoritative consultation billing status every 10s
+  useEffect(() => {
+    if (!consultation?.id || hasEndedRef.current || isChatExpired) return;
+    const syncBilling = async () => {
+      try {
+        const s = await consultationsService.getBillingStatus(consultation.id);
+        if (!s) return;
+        if (typeof s.walletBalance === "number") setLiveBalance(s.walletBalance);
+        if (typeof s.remainingSeconds === "number") setRemainingSeconds(s.remainingSeconds);
+        if (s.packages?.length > 0) setRechargePackages(s.packages);
+        if (s.lowBalanceWarningSeconds) {
+          setThresholdConfig({
+            lowBalanceWarningSeconds: s.lowBalanceWarningSeconds,
+            rechargeTriggerSeconds: s.rechargeTriggerSeconds,
+            paymentGraceSeconds: s.paymentGraceSeconds,
+          });
+        }
+        setBillingPaused(Boolean(s.isPaused));
+        if (typeof s.graceRemainingSeconds === "number") {
+          setGraceSecondsRemaining(s.graceRemainingSeconds);
+        }
+        if (s.stage === "RECHARGE_REQUIRED" && !hasDismissedAutoPanel && hasAstrologerJoined) {
+          setShowRechargePanel(true);
+        } else if (s.stage === "LOW_BALANCE_WARNING" && hasAstrologerJoined) {
+          setLowBalanceNotice(`Low wallet balance: approx. ${formatCountdownMmSs(s.remainingSeconds)} left`);
+        } else if (s.stage === "OK") {
+          setLowBalanceNotice(null);
+        }
+      } catch {
+        // ignore transient sync error
+      }
+    };
+    syncBilling();
+    const interval = setInterval(syncBilling, 10000);
+    return () => clearInterval(interval);
+  }, [consultation?.id, hasAstrologerJoined, hasDismissedAutoPanel, isChatExpired]);
+
+  // Proactive Stage 1 / Stage 2 client threshold checks
+  useEffect(() => {
+    if (!hasAstrologerJoined || isChatExpired || remainingSeconds === null) return;
+    if (remainingSeconds <= thresholdConfig.rechargeTriggerSeconds) {
+      if (!hasDismissedAutoPanel) setShowRechargePanel(true);
+    } else if (remainingSeconds <= thresholdConfig.lowBalanceWarningSeconds) {
+      setLowBalanceNotice(`Low wallet balance: ${formatCountdownMmSs(remainingSeconds)} remaining`);
+    } else {
+      setLowBalanceNotice(null);
+    }
+  }, [hasAstrologerJoined, isChatExpired, remainingSeconds, thresholdConfig, hasDismissedAutoPanel]);
+
+  const handleOpenInChatRecharge = () => {
+    setHasDismissedAutoPanel(false);
+    setShowRechargePanel(true);
+  };
 
   const handleGoToRecharge = () => {
     preserveSessionOnNavigateRef.current = true;
@@ -349,8 +439,10 @@ export default function ChatScreenPage({
       if (payload?.consultationId && payload.consultationId !== consultation.id) return;
       hasEndedRef.current = true;
       if (payload?.reason === "insufficient_balance") {
+        setIsChatExpired(true);
+        setShowRechargePanel(false);
         setLowBalanceNotice(
-          "Your wallet balance ran low and the session was paused. Recharge now to start a new chat immediately."
+          "Your wallet balance ran low and the chat session ended gracefully. Your messages are preserved below — recharge to continue in a new session."
         );
         return;
       }
@@ -362,16 +454,62 @@ export default function ChatScreenPage({
       if (typeof payload?.walletBalance === "number") {
         setLiveBalance(Number(payload.walletBalance));
       }
+      hasEndedRef.current = true;
+      setIsChatExpired(true);
+      setShowRechargePanel(false);
       setLowBalanceNotice(
         payload?.message ||
-          "Insufficient wallet balance to continue billing. Recharge your wallet now without losing chat history."
+          "Insufficient wallet balance after grace period. Chat history is preserved below — recharge your wallet anytime."
       );
+    };
+
+    const handleLowBalanceWarning = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
+      setLowBalanceNotice(payload?.message || "Low wallet balance — recharge now to keep chatting.");
+    };
+
+    const handleRechargeRequired = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
+      if (payload?.reason === "insufficient_balance_grace") {
+        setBillingPaused(true);
+        setIsMandatoryGrace(true);
+        if (typeof payload?.graceSeconds === "number") setGraceSecondsRemaining(Number(payload.graceSeconds));
+      }
+      setShowRechargePanel(true);
+    };
+
+    const handleRechargePaused = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      setBillingPaused(true);
+      if (payload?.reason === "insufficient_balance_grace") setIsMandatoryGrace(true);
+      if (typeof payload?.graceSeconds === "number") setGraceSecondsRemaining(Number(payload.graceSeconds));
+    };
+
+    const handleRechargeCompleted = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultation.id) return;
+      setBillingPaused(false);
+      setIsMandatoryGrace(false);
+      setGraceSecondsRemaining(null);
+      setLowBalanceNotice(null);
+      setHasDismissedAutoPanel(false);
+      setShowRechargePanel(false);
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
     };
 
     socket.on("chat_message", handleNewMessage);
     socket.on("consultation_ended", handleConsultationEnded);
     socket.on("consultation_cancelled", handleConsultationEnded);
     socket.on("insufficient_balance", handleInsufficientBalance);
+    socket.on("wallet_low_balance_warning", handleLowBalanceWarning);
+    socket.on("wallet_recharge_required", handleRechargeRequired);
+    socket.on("consultation_recharge_paused", handleRechargePaused);
+    socket.on("consultation_recharge_completed", handleRechargeCompleted);
+    socket.on("consultation_recharge_resumed", handleRechargeCompleted);
 
     const handleAstrologerJoined = (payload: any) => {
       if (
@@ -442,9 +580,20 @@ export default function ChatScreenPage({
     };
 
     const handleConsultationTick = (tick: any) => {
-      if (tick.consultationId === consultation?.id && tick.elapsedSeconds !== undefined) {
-        setHasAstrologerJoined(true);
-        setSessionDuration(Number(tick.elapsedSeconds));
+      if (tick.consultationId === consultation?.id) {
+        if (tick.elapsedSeconds !== undefined) {
+          setHasAstrologerJoined(true);
+          setSessionDuration(Number(tick.elapsedSeconds));
+        }
+        if (typeof tick.walletBalance === "number" || typeof tick.remainingBalance === "number") {
+          const bal = Number(tick.walletBalance ?? tick.remainingBalance);
+          setLiveBalance(bal);
+          setRemainingSeconds(
+            typeof tick.remainingSeconds === "number"
+              ? tick.remainingSeconds
+              : Math.max(0, Math.floor((bal / Math.max(1, ratePerMin)) * 60))
+          );
+        }
       }
     };
 
@@ -461,6 +610,11 @@ export default function ChatScreenPage({
       socket.off("consultation_ended", handleConsultationEnded);
       socket.off("consultation_cancelled", handleConsultationEnded);
       socket.off("insufficient_balance", handleInsufficientBalance);
+      socket.off("wallet_low_balance_warning", handleLowBalanceWarning);
+      socket.off("wallet_recharge_required", handleRechargeRequired);
+      socket.off("consultation_recharge_paused", handleRechargePaused);
+      socket.off("consultation_recharge_completed", handleRechargeCompleted);
+      socket.off("consultation_recharge_resumed", handleRechargeCompleted);
       socket.off("astrologer_joined", handleAstrologerJoined);
       socket.off("user_joined_room", handleUserJoinedRoom);
       socket.off("consultation_status", handleConsultationStatus);
@@ -773,13 +927,13 @@ export default function ChatScreenPage({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleGoToRecharge}
+            onClick={handleOpenInChatRecharge}
             className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-all cursor-pointer border ${
               isLowBalance || lowBalanceNotice
                 ? "bg-[#FEF08A] border-[#D97706] text-[#78350F] animate-pulse"
                 : "bg-[#FFFBEB] border-[#F7C93E] text-[#78350F] hover:bg-[#FEF08A]"
             }`}
-            title="Recharge Wallet without losing chat"
+            title="Recharge Wallet right inside chat without losing session"
           >
             <WalletIcon className="w-3.5 h-3.5" />
             <span>{typeof liveBalance === "number" ? `₹${liveBalance.toFixed(0)} ` : ""}Recharge</span>
@@ -827,6 +981,13 @@ export default function ChatScreenPage({
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          {remainingSeconds !== null && (
+            <span className={`font-bold ${remainingSeconds <= thresholdConfig.lowBalanceWarningSeconds ? "text-red-700" : "text-[#78350F]"}`}>
+              {graceSecondsRemaining !== null && billingPaused
+                ? `Grace: ${formatCountdownMmSs(graceSecondsRemaining)}`
+                : `Left: ${formatCountdownMmSs(remainingSeconds)}`}
+            </span>
+          )}
           {typeof liveBalance === "number" && (
             <span className={`hidden sm:inline ${isLowBalance ? "text-red-700" : "text-[#78350F]"}`}>
               Wallet: ₹{liveBalance.toFixed(2)}
@@ -843,7 +1004,7 @@ export default function ChatScreenPage({
       </div>
 
       {/* ── Low / Insufficient Wallet Balance Banner ── */}
-      {(lowBalanceNotice || isLowBalance) && (
+      {(lowBalanceNotice || isLowBalance) && !showRechargePanel && (
         <div className="mx-3 mt-2.5 p-3 rounded-2xl bg-[#FEE2E2] border border-red-300 text-[#991B1B] flex items-center justify-between gap-3 max-w-2xl sm:mx-auto sm:w-full shrink-0">
           <div className="flex items-start gap-2 min-w-0">
             <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
@@ -852,13 +1013,13 @@ export default function ChatScreenPage({
                 {lowBalanceNotice || `Low Wallet Balance (₹${(liveBalance ?? 0).toFixed(2)})`}
               </p>
               <p className="text-[11px] opacity-90">
-                Recharge now to continue this chat uninterrupted. Your messages stay preserved.
+                Recharge now right inside chat without losing conversation history.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={handleGoToRecharge}
+            onClick={isChatExpired ? handleGoToRecharge : handleOpenInChatRecharge}
             className="px-3.5 py-2 rounded-xl bg-[#F7C93E] hover:bg-[#FACC15] text-[#18181B] text-xs font-bold shrink-0 shadow-2xs cursor-pointer"
           >
             Recharge Wallet
@@ -978,7 +1139,62 @@ export default function ChatScreenPage({
         </div>
       )}
 
+      {/* ── Docked In-Chat Recharge Panel (Matching Reference Video, Preserves Messages Above) ── */}
+      {showRechargePanel && !isChatExpired && consultation?.id && (
+        <div className="max-w-2xl w-full mx-auto px-3 pb-2 shrink-0 z-20 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <InSessionRechargePanel
+            consultationId={consultation.id}
+            variant="chat"
+            ratePerMinute={ratePerMin}
+            walletBalance={liveBalance}
+            remainingSeconds={remainingSeconds ?? 0}
+            graceSecondsRemaining={graceSecondsRemaining}
+            isMandatoryGrace={isMandatoryGrace}
+            user={user}
+            packages={rechargePackages}
+            onClose={() => {
+              setHasDismissedAutoPanel(true);
+              setShowRechargePanel(false);
+            }}
+            onSuccess={({ newBalance, remainingSeconds: nextRem }) => {
+              setLiveBalance(newBalance);
+              setRemainingSeconds(nextRem);
+              setBillingPaused(false);
+              setIsMandatoryGrace(false);
+              setGraceSecondsRemaining(null);
+              setLowBalanceNotice(null);
+              setHasDismissedAutoPanel(false);
+              setShowRechargePanel(false);
+            }}
+            onNavigateWallet={handleGoToRecharge}
+          />
+        </div>
+      )}
+
       {/* ── Fixed Input Bar (ChatScreen.kt line 593) ── */}
+      {isChatExpired ? (
+        <div className="sticky bottom-0 bg-white border-t border-red-200 p-4 text-center space-y-2.5 shadow-lg">
+          <p className="text-xs font-semibold text-red-700">
+            Chat ended cleanly due to insufficient balance. Conversation history above is preserved.
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleGoToRecharge}
+              className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold cursor-pointer"
+            >
+              Recharge Wallet
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/astrologers")}
+              className="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-semibold text-zinc-700 cursor-pointer"
+            >
+              Back to Astrologers
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="sticky bottom-0 bg-white border-t border-[#FDE68A] p-2.5 sm:p-3 shadow-lg">
         {/* Pending Palm Photo Preview Bar */}
         {pendingPhoto && (
@@ -1061,6 +1277,7 @@ export default function ChatScreenPage({
           </button>
         </form>
       </div>
+      )}
 
       {/* ── Image Lightbox Modal ── */}
       {selectedImageModal && (

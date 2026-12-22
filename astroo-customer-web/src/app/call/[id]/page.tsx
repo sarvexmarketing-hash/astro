@@ -4,10 +4,12 @@ import React, { useEffect, useState, useRef, use, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { astrologersService } from "@/services/astrologers";
 import { consultationsService } from "@/services/consultations";
+import { RechargePackageOption, walletService } from "@/services/wallet";
 import { useSocket } from "@/context/SocketContext";
 import { useAuth } from "@/context/AuthContext";
 import { WebRTCClient } from "@/lib/webrtc";
 import { startOutgoingRing, stopCallRing, unlockCallAudio } from "@/lib/call-audio";
+import InSessionRechargePanel, { formatCountdownMmSs } from "@/components/InSessionRechargePanel";
 import { Astrologer, Consultation } from "@/lib/types";
 import {
   Mic,
@@ -45,6 +47,20 @@ function CallScreenContent({ targetId }: { targetId: string }) {
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
   const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
   const [iceStatus, setIceStatus] = useState<string>("new");
+  const [liveBalance, setLiveBalance] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [graceSecondsRemaining, setGraceSecondsRemaining] = useState<number | null>(null);
+  const [billingPaused, setBillingPaused] = useState(false);
+  const [isMandatoryGrace, setIsMandatoryGrace] = useState(false);
+  const [showRechargePanel, setShowRechargePanel] = useState(false);
+  const [hasDismissedAutoPanel, setHasDismissedAutoPanel] = useState(false);
+  const [lowBalanceWarningText, setLowBalanceWarningText] = useState<string | null>(null);
+  const [rechargePackages, setRechargePackages] = useState<RechargePackageOption[]>([]);
+  const [thresholdConfig, setThresholdConfig] = useState({
+    lowBalanceWarningSeconds: 120,
+    rechargeTriggerSeconds: 60,
+    paymentGraceSeconds: 120,
+  });
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -433,6 +449,77 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       );
     };
 
+    const handleConsultationTick = (tick: any) => {
+      if (tick?.consultationId && activeConsultationIdRef.current && tick.consultationId !== activeConsultationIdRef.current) return;
+      if (typeof tick?.walletBalance === "number" || typeof tick?.remainingBalance === "number") {
+        const bal = Number(tick.walletBalance ?? tick.remainingBalance);
+        setLiveBalance(bal);
+        setRemainingSeconds(
+          typeof tick.remainingSeconds === "number"
+            ? tick.remainingSeconds
+            : Math.max(0, Math.floor((bal / Math.max(1, ratePerMin)) * 60))
+        );
+      }
+    };
+
+    const handleWalletUpdated = (payload: any) => {
+      if (typeof payload?.balance === "number") {
+        const bal = Number(payload.balance);
+        setLiveBalance(bal);
+        setRemainingSeconds(Math.max(0, Math.floor((bal / Math.max(1, ratePerMin)) * 60)));
+      }
+    };
+
+    const handleLowBalanceWarning = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
+      setLowBalanceWarningText(payload?.message || "Low wallet balance — recharge soon to avoid interruption.");
+    };
+
+    const handleRechargeRequired = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
+      if (payload?.reason === "insufficient_balance_grace") {
+        setBillingPaused(true);
+        setIsMandatoryGrace(true);
+        if (typeof payload?.graceSeconds === "number") setGraceSecondsRemaining(Number(payload.graceSeconds));
+      }
+      setShowRechargePanel(true);
+    };
+
+    const handleRechargePaused = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      setBillingPaused(true);
+      if (payload?.reason === "insufficient_balance_grace") setIsMandatoryGrace(true);
+      if (typeof payload?.graceSeconds === "number") setGraceSecondsRemaining(Number(payload.graceSeconds));
+      if (typeof payload?.walletBalance === "number") setLiveBalance(Number(payload.walletBalance));
+      if (typeof payload?.remainingSeconds === "number") setRemainingSeconds(Number(payload.remainingSeconds));
+    };
+
+    const handleRechargeCompleted = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      setBillingPaused(false);
+      setIsMandatoryGrace(false);
+      setGraceSecondsRemaining(null);
+      setLowBalanceWarningText(null);
+      setHasDismissedAutoPanel(false);
+      if (typeof payload?.walletBalance === "number") {
+        setLiveBalance(Number(payload.walletBalance));
+      }
+      if (typeof payload?.remainingSeconds === "number") {
+        setRemainingSeconds(Number(payload.remainingSeconds));
+      }
+      setShowRechargePanel(false);
+    };
+
+    const handleInsufficientEnded = (payload: any) => {
+      if (payload?.consultationId && activeConsultationIdRef.current && payload.consultationId !== activeConsultationIdRef.current) return;
+      terminateCallLocally();
+      setCallError(payload?.message || "Call ended because wallet balance remained insufficient after the grace period.");
+    };
+
     const handleSocketReconnect = () => {
       if (isCallEndedRef.current) return;
       if (activeConsultationIdRef.current) {
@@ -448,6 +535,14 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     socket.on("consultation_started", handlePeerAccepted);
     socket.on("call_queued", handleCallQueued);
     socket.on("call_missed", handleCallMissed);
+    socket.on("consultation_tick", handleConsultationTick);
+    socket.on("wallet_updated", handleWalletUpdated);
+    socket.on("wallet_low_balance_warning", handleLowBalanceWarning);
+    socket.on("wallet_recharge_required", handleRechargeRequired);
+    socket.on("consultation_recharge_paused", handleRechargePaused);
+    socket.on("consultation_recharge_completed", handleRechargeCompleted);
+    socket.on("consultation_recharge_resumed", handleRechargeCompleted);
+    socket.on("insufficient_balance", handleInsufficientEnded);
     socket.on("call_end", handleCallEnded);
     socket.on("call_ended", handleCallEnded);
     socket.on("call_reject", handleCallEnded);
@@ -476,6 +571,14 @@ function CallScreenContent({ targetId }: { targetId: string }) {
       socket.off("consultation_started", handlePeerAccepted);
       socket.off("call_queued", handleCallQueued);
       socket.off("call_missed", handleCallMissed);
+      socket.off("consultation_tick", handleConsultationTick);
+      socket.off("wallet_updated", handleWalletUpdated);
+      socket.off("wallet_low_balance_warning", handleLowBalanceWarning);
+      socket.off("wallet_recharge_required", handleRechargeRequired);
+      socket.off("consultation_recharge_paused", handleRechargePaused);
+      socket.off("consultation_recharge_completed", handleRechargeCompleted);
+      socket.off("consultation_recharge_resumed", handleRechargeCompleted);
+      socket.off("insufficient_balance", handleInsufficientEnded);
       socket.off("call_end", handleCallEnded);
       socket.off("call_ended", handleCallEnded);
       socket.off("call_reject", handleCallEnded);
@@ -552,18 +655,103 @@ function CallScreenContent({ targetId }: { targetId: string }) {
     };
   }, [isIncoming, callState, endCall]);
 
-  // Live Timer when Connected
+  // Live Timer when Connected (pauses cleanly when customer is in payment recharge grace)
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
     if (callState === "Connected") {
       timer = setInterval(() => {
-        setCallDuration((prev) => prev + 1);
+        if (!billingPaused) {
+          setCallDuration((prev) => prev + 1);
+          setRemainingSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
+        }
+        setGraceSecondsRemaining((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       }, 1000);
     }
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [callState]);
+  }, [callState, billingPaused]);
+
+  // Load initial wallet balance, packages, and sync authoritative billing status every 10s
+  useEffect(() => {
+    walletService
+      .getPackagesWithConfig()
+      .then(({ packages, config }) => {
+        if (packages.length > 0) setRechargePackages(packages);
+        if (config) {
+          setThresholdConfig({
+            lowBalanceWarningSeconds: config.lowBalanceWarningSeconds,
+            rechargeTriggerSeconds: config.rechargeTriggerSeconds,
+            paymentGraceSeconds: config.paymentGraceSeconds,
+          });
+        }
+      })
+      .catch(() => {});
+
+    walletService
+      .getWallet()
+      .then((w) => {
+        if (w?.balance !== undefined) {
+          const bal = Number(w.balance);
+          setLiveBalance(bal);
+          setRemainingSeconds(Math.max(0, Math.floor((bal / Math.max(1, ratePerMin)) * 60)));
+        }
+      })
+      .catch(() => {});
+  }, [ratePerMin]);
+
+  useEffect(() => {
+    const consId = consultation?.id;
+    if (!consId || callState === "Ended") return;
+
+    const syncStatus = async () => {
+      try {
+        const s = await consultationsService.getBillingStatus(consId);
+        if (!s) return;
+        if (typeof s.walletBalance === "number") setLiveBalance(s.walletBalance);
+        if (typeof s.remainingSeconds === "number") setRemainingSeconds(s.remainingSeconds);
+        if (s.packages?.length > 0) setRechargePackages(s.packages);
+        if (s.lowBalanceWarningSeconds) {
+          setThresholdConfig({
+            lowBalanceWarningSeconds: s.lowBalanceWarningSeconds,
+            rechargeTriggerSeconds: s.rechargeTriggerSeconds,
+            paymentGraceSeconds: s.paymentGraceSeconds,
+          });
+        }
+        setBillingPaused(Boolean(s.isPaused));
+        if (typeof s.graceRemainingSeconds === "number") {
+          setGraceSecondsRemaining(s.graceRemainingSeconds);
+        }
+        if (s.stage === "RECHARGE_REQUIRED" && !hasDismissedAutoPanel) {
+          setShowRechargePanel(true);
+        } else if (s.stage === "LOW_BALANCE_WARNING") {
+          setLowBalanceWarningText("Low balance — recharge anytime without ending your call.");
+        } else if (s.stage === "OK") {
+          setLowBalanceWarningText(null);
+        }
+      } catch {
+        // ignore transient sync error
+      }
+    };
+
+    syncStatus();
+    const interval = setInterval(syncStatus, 10000);
+    return () => clearInterval(interval);
+  }, [consultation?.id, callState, hasDismissedAutoPanel]);
+
+  // Proactive Stage 1 / Stage 2 client threshold detection from live countdown
+  useEffect(() => {
+    if (callState !== "Connected" || remainingSeconds === null) return;
+    if (remainingSeconds <= thresholdConfig.rechargeTriggerSeconds) {
+      if (!hasDismissedAutoPanel) setShowRechargePanel(true);
+    } else if (remainingSeconds <= thresholdConfig.lowBalanceWarningSeconds) {
+      setLowBalanceWarningText(
+        `Low balance: ${formatCountdownMmSs(remainingSeconds)} remaining`
+      );
+    } else {
+      setLowBalanceWarningText(null);
+    }
+  }, [callState, remainingSeconds, thresholdConfig, hasDismissedAutoPanel]);
 
   const handleEndCall = async () => {
     if (isCallEndedRef.current && callState === "Ended") {
@@ -832,9 +1020,44 @@ function CallScreenContent({ targetId }: { targetId: string }) {
               </p>
 
               {callState === "Connected" && (
-                <p className="text-xs font-bold text-[#FBBF24] pt-0.5">
-                  Cost: ₹{currentCost} (₹{ratePerMin}/min)
-                </p>
+                <div className="pt-2 space-y-2 flex flex-col items-center">
+                  {graceSecondsRemaining !== null && billingPaused ? (
+                    <p className="text-lg sm:text-xl font-extrabold text-amber-300 tracking-wide">
+                      Call ending in {formatCountdownMmSs(graceSecondsRemaining)}
+                    </p>
+                  ) : remainingSeconds !== null ? (
+                    <div className="space-y-0.5">
+                      <p className="text-2xl font-extrabold text-white tracking-wider">
+                        {formatCountdownMmSs(remainingSeconds)}
+                      </p>
+                      <p className="text-[11px] text-white/60">time remaining</p>
+                    </div>
+                  ) : null}
+
+                  <p className="text-xs font-bold text-[#FBBF24]">
+                    Cost: ₹{currentCost} (₹{ratePerMin}/min)
+                    {billingPaused ? " • Billing Paused" : ""}
+                  </p>
+
+                  {lowBalanceWarningText && !showRechargePanel && (
+                    <p className="text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-3 py-0.5">
+                      {lowBalanceWarningText}
+                    </p>
+                  )}
+
+                  {!showRechargePanel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasDismissedAutoPanel(false);
+                        setShowRechargePanel(true);
+                      }}
+                      className="px-4 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-white text-xs font-bold transition-all cursor-pointer"
+                    >
+                      Recharge Now
+                    </button>
+                  )}
+                </div>
               )}
 
               {callState !== "Connected" && iceStatus === "checking" && (
@@ -899,6 +1122,40 @@ function CallScreenContent({ targetId }: { targetId: string }) {
           </>
         )}
       </div>
+
+      {/* In-Call Floating Recharge Panel (Matching WhatsApp Video Reference) */}
+      {showRechargePanel && callState === "Connected" && consultation?.id && (
+        <div className="relative z-20 w-full max-w-md mb-4 px-1 animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <InSessionRechargePanel
+            consultationId={consultation.id}
+            variant="call"
+            ratePerMinute={ratePerMin}
+            walletBalance={liveBalance}
+            remainingSeconds={remainingSeconds ?? 0}
+            graceSecondsRemaining={graceSecondsRemaining}
+            isMandatoryGrace={isMandatoryGrace}
+            user={user}
+            packages={rechargePackages}
+            onClose={() => {
+              setHasDismissedAutoPanel(true);
+              setShowRechargePanel(false);
+            }}
+            onSuccess={({ newBalance, remainingSeconds: nextRem }) => {
+              setLiveBalance(newBalance);
+              setRemainingSeconds(nextRem);
+              setBillingPaused(false);
+              setIsMandatoryGrace(false);
+              setGraceSecondsRemaining(null);
+              setLowBalanceWarningText(null);
+              setHasDismissedAutoPanel(false);
+              setShowRechargePanel(false);
+            }}
+            onNavigateWallet={() => {
+              router.push(`/wallet?returnTo=${encodeURIComponent(`/call/${targetId}?type=${isVideo ? "video" : "call"}`)}`);
+            }}
+          />
+        </div>
+      )}
 
       {/* Bottom Controls Bar */}
       {callState !== "Ended" && callState !== "Queued" && (

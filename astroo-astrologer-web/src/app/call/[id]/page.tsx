@@ -50,6 +50,8 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   const [endedSummary, setEndedSummary] = useState<any | null>(null);
   const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
   const [iceStatus, setIceStatus] = useState<string>('new');
+  const [isCustomerRecharging, setIsCustomerRecharging] = useState(false);
+  const [rechargeGraceSeconds, setRechargeGraceSeconds] = useState<number | null>(null);
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -362,12 +364,37 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       }
     };
 
+    const handleConsultationTick = (tick: any) => {
+      if (tick?.consultationId && tick.consultationId !== consultationId) return;
+      if (tick?.elapsedSeconds !== undefined) {
+        setCallDuration(Number(tick.elapsedSeconds));
+      }
+    };
+
+    const handleRechargePaused = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultationId) return;
+      setIsCustomerRecharging(true);
+      if (typeof payload?.graceSeconds === 'number') {
+        setRechargeGraceSeconds(Number(payload.graceSeconds));
+      }
+    };
+
+    const handleRechargeResumed = (payload: any) => {
+      if (payload?.consultationId && payload.consultationId !== consultationId) return;
+      setIsCustomerRecharging(false);
+      setRechargeGraceSeconds(null);
+    };
+
     socket.on('connect', handleSocketReconnect);
     socket.on('call_accept', handlePeerAccepted);
     socket.on('call_accepted', handlePeerAccepted);
     socket.on('call_ready', handlePeerAccepted);
     socket.on('consultation_accepted', handlePeerAccepted);
     socket.on('consultation_started', handlePeerAccepted);
+    socket.on('consultation_tick', handleConsultationTick);
+    socket.on('consultation_recharge_paused', handleRechargePaused);
+    socket.on('consultation_recharge_completed', handleRechargeResumed);
+    socket.on('consultation_recharge_resumed', handleRechargeResumed);
     socket.on('call_end', handleCallEnd);
     socket.on('call_ended', handleCallEnd);
     socket.on('call_reject', handleCallEnd);
@@ -396,6 +423,10 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
       socket.off('call_ready', handlePeerAccepted);
       socket.off('consultation_accepted', handlePeerAccepted);
       socket.off('consultation_started', handlePeerAccepted);
+      socket.off('consultation_tick', handleConsultationTick);
+      socket.off('consultation_recharge_paused', handleRechargePaused);
+      socket.off('consultation_recharge_completed', handleRechargeResumed);
+      socket.off('consultation_recharge_resumed', handleRechargeResumed);
       socket.off('call_end', handleCallEnd);
       socket.off('call_ended', handleCallEnd);
       socket.off('call_reject', handleCallEnd);
@@ -415,7 +446,10 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
   useEffect(() => {
     if (callState === 'connected') {
       timerIntervalRef.current = setInterval(() => {
-        setCallDuration((d) => d + 1);
+        if (!isCustomerRecharging) {
+          setCallDuration((d) => d + 1);
+        }
+        setRechargeGraceSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       }, 1000);
     } else if (timerIntervalRef.current) {
       clearInterval(timerIntervalRef.current);
@@ -425,7 +459,7 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
         clearInterval(timerIntervalRef.current);
       }
     };
-  }, [callState]);
+  }, [callState, isCustomerRecharging]);
 
   const handleToggleAudio = () => {
     if (webrtcClientRef.current) {
@@ -594,6 +628,25 @@ function AstrologerCallContent({ params }: { params: Promise<{ id: string }> }) 
           consultationId={consultationId}
           onClose={() => setShowKundliModal(false)}
         />
+      )}
+
+      {isCustomerRecharging && callState !== 'ended' && (
+        <div className="mt-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 text-amber-700 animate-spin shrink-0" />
+            <div>
+              <p className="font-bold">Customer is completing a wallet recharge</p>
+              <p className="text-[11px] text-amber-800">
+                Billing timer is safely paused while payment finishes — do not disconnect.
+              </p>
+            </div>
+          </div>
+          {rechargeGraceSeconds !== null && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-200 font-mono font-bold text-xs shrink-0">
+              {formatTime(rechargeGraceSeconds)}
+            </span>
+          )}
+        </div>
       )}
 
       {mediaError && (

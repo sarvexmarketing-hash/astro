@@ -59,6 +59,8 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [endedSummary, setEndedSummary] = useState<any | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isCustomerRecharging, setIsCustomerRecharging] = useState(false);
+  const [rechargeGraceSeconds, setRechargeGraceSeconds] = useState<number | null>(null);
   const [showSeekerDetails, setShowSeekerDetails] = useState(true);
   const [showKundliModal, setShowKundliModal] = useState(false);
 
@@ -218,10 +220,29 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
         );
       };
 
+      const handleRechargePaused = (payload?: any) => {
+        const cId = payload?.consultationId || payload?.id;
+        if (cId && cId !== consultationId) return;
+        setIsCustomerRecharging(true);
+        if (typeof payload?.graceSeconds === 'number') {
+          setRechargeGraceSeconds(Number(payload.graceSeconds));
+        }
+      };
+
+      const handleRechargeResumed = (payload?: any) => {
+        const cId = payload?.consultationId || payload?.id;
+        if (cId && cId !== consultationId) return;
+        setIsCustomerRecharging(false);
+        setRechargeGraceSeconds(null);
+      };
+
       socket.on('chat_message', handleNewMessage);
       socket.on('consultation_tick', handleTick);
       socket.on('astrologer_joined', handleActivated);
       socket.on('consultation_started', handleActivated);
+      socket.on('consultation_recharge_paused', handleRechargePaused);
+      socket.on('consultation_recharge_completed', handleRechargeResumed);
+      socket.on('consultation_recharge_resumed', handleRechargeResumed);
       socket.on('consultation_ended', handleEnded);
       socket.on('consultation_cancelled', handleEnded);
       socket.on('insufficient_balance', handleEnded);
@@ -233,6 +254,9 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
         socket.off('consultation_tick', handleTick);
         socket.off('astrologer_joined', handleActivated);
         socket.off('consultation_started', handleActivated);
+        socket.off('consultation_recharge_paused', handleRechargePaused);
+        socket.off('consultation_recharge_completed', handleRechargeResumed);
+        socket.off('consultation_recharge_resumed', handleRechargeResumed);
         socket.off('consultation_ended', handleEnded);
         socket.off('consultation_cancelled', handleEnded);
         socket.off('insufficient_balance', handleEnded);
@@ -303,15 +327,18 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
     };
   }, [consultationId, consultation?.state]);
 
-  // Per-second wall-clock timer increment strictly while consultation is ACTIVE and astrologer joined
+  // Per-second wall-clock timer increment strictly while consultation is ACTIVE, joined, and not paused for recharge
   useEffect(() => {
     if (consultation?.state === 'ACTIVE' && consultation?.astrologer_joined_at) {
       const timer = setInterval(() => {
-        setElapsedSeconds((prev) => prev + 1);
+        if (!isCustomerRecharging) {
+          setElapsedSeconds((prev) => prev + 1);
+        }
+        setRechargeGraceSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       }, 1000);
       return () => clearInterval(timer);
     }
-  }, [consultation?.state, consultation?.astrologer_joined_at]);
+  }, [consultation?.state, consultation?.astrologer_joined_at, isCustomerRecharging]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -581,6 +608,26 @@ export default function AstrologerChatPage({ params }: { params: Promise<{ id: s
           )}
         </div>
       </div>
+
+      {/* ── Customer Recharging Pause Notice ── */}
+      {isCustomerRecharging && isConsultationActive && (
+        <div className="mb-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 text-amber-700 animate-spin shrink-0" />
+            <div>
+              <p className="font-bold">Customer is completing wallet recharge — Billing Paused</p>
+              <p className="text-[11px] text-amber-800">
+                Normal billing resumes automatically once payment is verified.
+              </p>
+            </div>
+          </div>
+          {rechargeGraceSeconds !== null && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-200 font-mono font-bold text-xs shrink-0">
+              {Math.floor(rechargeGraceSeconds / 60).toString().padStart(2, '0')}:{(rechargeGraceSeconds % 60).toString().padStart(2, '0')}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* ── Settled Summary Card (shown when session concludes) ── */}
       {endedSummary && (

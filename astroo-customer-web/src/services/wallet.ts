@@ -17,6 +17,22 @@ export const walletService = {
     return res.data || [];
   },
 
+  async getPackagesWithConfig(): Promise<{
+    packages: RechargePackageOption[];
+    config: {
+      lowBalanceWarningSeconds: number;
+      rechargeTriggerSeconds: number;
+      paymentGraceSeconds: number;
+      minConsultationMinutes: number;
+    } | null;
+  }> {
+    const res = await api.get('/wallet/packages');
+    return {
+      packages: res.data || [],
+      config: res.config || null,
+    };
+  },
+
   async getWallet(): Promise<Wallet> {
     const res = await api.get('/wallet');
     return res.data;
